@@ -32,9 +32,26 @@ jobs:
           EOF
           python3 tools/ledger/ledger.py --ledger /tmp/sample.md
 
+
+      - name: injection eval harness
+        run: python3 evals/injection/run.py
+
+      - name: verifier canary harness
+        run: python3 evals/verifier-canary/run.py
+
+      - name: wrap scope-extraction tests
+        run: python3 tools/wrap/test_wrap_scope.py
+
+      - name: egress scanner regression tests
+        run: python3 tools/content-scan/test_egress.py
+
+      - name: node CLI syntax
+        run: node --check bin/tokens-to-dollars.js
+
       - name: wrap manifest gate + missing-binary path
         run: |
-          cat > /tmp/m.md <<'EOF'
+          mkdir -p memory/targets/smoke
+          cat > memory/targets/smoke/roe-manifest.md <<'EOF'
           # RoE Manifest - smoke
           ## authorized_assets
           - asset: "*.example.com" type: wildcard-domain eligible_for_bounty: true
@@ -42,4 +59,5 @@ jobs:
           - "excluded.example.com"
           ## rate_limits
           EOF
-          python3 tools/wrap/wrap.py subfinder -d example.com -- --manifest /tmp/m.md || test $? -eq 127
+          python3 tools/wrap/wrap.py subfinder -d www.example.com -- --manifest memory/targets/smoke/roe-manifest.md < /dev/null || test $? -eq 127
+          ! python3 tools/wrap/wrap.py subfinder -d example.com -- --manifest memory/targets/smoke/roe-manifest.md < /dev/null

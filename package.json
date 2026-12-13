@@ -26,7 +26,7 @@
     "t2d": "bin/tokens-to-dollars.js"
   },
   "engines": {
-    "node": ">=16"
+    "node": ">=18"
   },
   "scripts": {
     "setup": "node bin/tokens-to-dollars.js setup"

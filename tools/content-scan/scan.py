@@ -404,6 +404,8 @@ def _egress_matches(text):
     for rx, rule, sev, label, geturl in checks:
         for m in rx.finditer(text):
             url = geturl(m)
+            if url is None and rule not in ("egress-external-image-ref", "egress-url-blob"):
+                continue
             if url and not url.lower().startswith(("http://", "https://")):
                 continue  # relative/internal target — no exfil channel
             if url and _allowlisted(url):

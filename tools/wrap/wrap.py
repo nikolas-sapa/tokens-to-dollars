@@ -566,10 +566,22 @@ def match(pat, host, subs):
         pass
     if pat.startswith("*."):
         base = pat[2:]
-        return host == base or host.endswith("." + base)
+        return host.endswith("." + base)
     if "*" in pat:
         return re.fullmatch(re.escape(pat).replace(r"\*", ".*"), host) is not None
     return host == pat or (subs and host.endswith("." + pat))
+
+
+def line_hosts(line):
+    """Candidate hosts in one input line: the whole token when it is a
+    URL/host, plus every hostname/IP literal embedded in mixed text
+    (raw requests, Host:/Referer: headers, shell fragments)."""
+    out = []
+    h = host_of(line)
+    if h:
+        out.append(h)
+    out += HOST_RE.findall(line) + IPV4_RE.findall(line)
+    return list(dict.fromkeys(out))
 
 
 def file_hosts(path):
@@ -578,10 +590,7 @@ def file_hosts(path):
     out = []
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
-            h = host_of(line)
-            if h:
-                out.append(h)
-            out += HOST_RE.findall(line) + IPV4_RE.findall(line)
+            out += line_hosts(line)
     return out
 
 
@@ -644,9 +653,12 @@ def extract_targets(tdef, args, stdin_text):
                     cands += HOST_RE.findall(val) + IPV4_RE.findall(val)
         elif os.path.exists(a):
             # an existing path we were not told is a target file may still
-            # hold targets (raw requests, trufflehog file args)
+            # hold targets (raw requests, trufflehog file args). Scope is a
+            # fail-closed control: once a manifest is in play every readable
+            # file operand is content that can carry targets, not only the
+            # flags we happen to model.
             saw_targetish = True
-            if tdef.get("posfile") and os.path.isfile(a):
+            if os.path.isfile(a):
                 try:
                     cands += file_hosts(a)
                 except OSError as e:
@@ -657,9 +669,7 @@ def extract_targets(tdef, args, stdin_text):
                 cands.append(h)
         i += 1
     for line in stdin_text.splitlines():
-        h = host_of(line)
-        if h:
-            cands.append(h)
+        cands += line_hosts(line)
     return cands, saw_targetish, unreadable
 
 
@@ -693,6 +703,26 @@ def emit_outfile(tool, path, scrub=None):
     return recs
 
 
+def child_env():
+    """Environment for third-party hunter binaries. These tools need PATH
+    and a writable HOME, not cloud/provider tokens, proxy credentials, or
+    agent-control variables. Operators can pass through named variables
+    explicitly with T2D_WRAP_ENV_PASSTHROUGH."""
+    keep = {"PATH", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "LC_CTYPE",
+            "SSL_CERT_FILE", "SYSTEMROOT", "COMSPEC"}
+    extra = {x.strip() for x in
+             os.environ.get("T2D_WRAP_ENV_PASSTHROUGH", "").split(",")
+             if x.strip()}
+    env = {k: os.environ[k] for k in sorted(keep | extra) if k in os.environ}
+    home = os.path.join(tempfile.gettempdir(), "t2d-empty-home")
+    try:
+        os.makedirs(home, mode=0o700, exist_ok=True)
+        env["HOME"] = home
+    except OSError:
+        env.pop("HOME", None)
+    return env
+
+
 def ident_ok(exe, marker):
     """PATH can bind a different binary under a wrapped tool's name — the
     Python `httpx` client CLI shadows ProjectDiscovery httpx. The resolved
@@ -700,7 +730,8 @@ def ident_ok(exe, marker):
     for flag in ("-version", "-h"):
         try:
             p = subprocess.run([exe, flag], capture_output=True, text=True,
-                               timeout=15, stdin=subprocess.DEVNULL)
+                               timeout=15, stdin=subprocess.DEVNULL,
+                               env=child_env())
         except (OSError, subprocess.SubprocessError):
             continue
         if marker in ((p.stdout or "") + (p.stderr or "")).lower():
@@ -734,6 +765,14 @@ def main(argv):
     ap.add_argument("--allow-unmanifested", action="store_true",
                     help="run without a manifest (loud override)")
     wa = ap.parse_args(wargs)
+
+    # Stop conditions are global, not per-worker convention. The operator
+    # drops either sentinel and every network-capable dispatch through this
+    # egress point fails closed until a human clears it.
+    for stop in (os.path.join(ROOT, "memory", "STOP"),
+                 os.path.join(ROOT, "memory", "runs", "STOP")):
+        if os.path.exists(stop):
+            return die(3, "global stop sentinel present at %s; refusing dispatch" % stop)
 
     manifest = None
     mprog = None
@@ -876,7 +915,8 @@ def main(argv):
             stdin = tmp
         proc = subprocess.Popen(final, stdin=stdin, stdout=subprocess.PIPE,
                                 stderr=(subprocess.PIPE if scrub else None),
-                                universal_newlines=True, errors="replace")
+                                universal_newlines=True, errors="replace",
+                                env=child_env())
         err_thread = None
         if scrub:
             err_thread = threading.Thread(target=pump_err,
