@@ -12,7 +12,7 @@ tokens-to-dollars is mature beyond wave 1 assumptions. It ships tools/wrap adapt
 
 | trigger | move | notes |
 |---|---|---|
-| Auth0 program live now | Build t2d-auth-hunter from o2 against the RoE at memory/targets/auth0. AUDCONF-01 audience confusion leads the catalogue as strongest row. Pull nextjs-auth0 issue #2100 cross-user session leak into the G0 queue first | o2, o2-gaps-addendum |
+| Auth0 program live now | Build t2d-auth-hunter from o2 against the operator's local Auth0 RoE manifest (gitignored memory tree). AUDCONF-01 audience confusion leads the catalogue as strongest row. Pull nextjs-auth0 issue #2100 cross-user session leak into the G0 queue first | o2, o2-gaps-addendum |
 | Skills blocked by classifier | Read clones today. George decides g10 on installing the trusted set: Claude-Red with frontmatter patch, Agentic-Bug-Hunter at awarexone per g1, trailofbits web subset, ghostsecurity, transilience cherry-picks | g10, p1, p4, p5 |
 | Config session starts soon | Burp PortSwigger mcp-server at 127.0.0.1:9876/mcp, official ZAP MCP add-on at localhost:8282, semgrep via uvx semgrep-mcp. Intel picks confirmed by checks-w2: NVD via npx -y @cyanheads/nist-nvd-mcp-server@latest v0.4.1 Apache-2.0, h1-brain via git clone plus pip install -r requirements.txt | m1, f2, checks-w2 |
 | Engagement goes hot | Lima bunker VM 4GB 2vCPU, ssh kali pattern. Scope gate stack of scope.json wrapper, PreToolUse hook holding under bypass mode, settings.json ask/deny rules. Darwin 27 maps to macOS 27 Golden Gate per g8, so Seatbelt profiles must use -f file form only. Validate the fail-closed hook semantics shipped in Claude Code v2.1.328 to v2.1.333 hands-on before relying on gates | o1, m2, checks-w2, miss-hunt |
