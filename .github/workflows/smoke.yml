@@ -84,6 +84,9 @@ jobs:
       - name: proxy integration tests
         run: python3 tools/wrap/test_proxy_integration.py
 
+      - name: recall/precision benchmark
+        run: python3 bench/run.py --require-recall 1.0 --require-precision 1.0
+
       - name: node CLI syntax
         run: node --check bin/tokens-to-dollars.js
 

@@ -23,6 +23,7 @@ CHECKS = [
     ["python3", "tools/egress-proxy/test_proxy.py"],
     ["python3", "tools/wrap/test_pacing.py"],
     ["python3", "tools/wrap/test_proxy_integration.py"],
+    ["python3", "bench/run.py", "--require-recall", "1.0", "--require-precision", "1.0"],
     ["node", "--check", "bin/tokens-to-dollars.js"],
 ]
 

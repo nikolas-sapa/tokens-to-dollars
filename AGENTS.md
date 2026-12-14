@@ -94,6 +94,7 @@ harness: `docs/install-matrix.md`.
 | `oracles` | Deterministic verification oracles over offline evidence (reflection, redirect-canary, idor-diff, blind-sqli, mcp-exposure) — PASS/FAIL/INCONCLUSIVE, never rounded up |
 | `scope-import` | Fail-closed platform scope export parser — anchored hosts, public-suffix rejection, path-limited → manual review, truncation detection |
 | `egress-proxy` | Localhost forward proxy enforcing the manifest at the network layer — per-CONNECT scope check, denial ceilings, machine-observed audit log |
+| `bench` | Self-target recall/precision benchmark — vulnerable localhost app with secure-mode control; the honest recall number |
 
 ## Hard rules
 
