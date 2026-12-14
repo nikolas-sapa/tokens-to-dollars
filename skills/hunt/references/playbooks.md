@@ -529,6 +529,28 @@ Once the stack is fingerprinted, these read-only endpoints carry the proof value
 
 ---
 
+
+## PB-20 — Broken access control matrix method
+
+**Provenance:** field operator BAC method (argus access-control-testing). Reconstructed as method.
+
+**When it applies:** any multi-role application — the systematic complement to AUTH-01/02 probing.
+
+**Method:**
+
+1. **Build the expected-status matrix first [G1/G2]:** route × method × resource-type × role, filled from documentation, observed behavior, and framework conventions — before sending a single attack probe. The matrix is the control baseline; deviations are the findings.
+2. **Force-browse nav-hidden routes [G2]:** routes absent from the low-privilege navigation are test targets, not non-existent. Hidden-in-UI is not authorization.
+3. **Empty-body writes [G2]:** a POST/PUT/PATCH with an empty body that returns 400 (validation error) rather than 401/403 proves the route exists and is reachable past the authz layer — the validation fired, the gate did not.
+4. **Privileged-field injection [G2]:** add role/admin/permission fields the low-privilege client never renders; mass-assignment discipline per AUTH-04.
+5. **Token swap honesty [G2]:** a different valid token accessing its own resources is expected bearer behavior, not a finding — the test is always cross-object or cross-tenant.
+6. **Persistence re-GET [G2]:** after any write probe, re-read the object. A 200 on the write that does not persist is an echo, not state change. This is the echo-versus-persistence discriminator.
+7. **Baseline-403 verification [G2]:** confirm the application actually can deny — an endpoint family that never 403s anything may have no authz layer at all (changes the finding shape) or the probes never hit the real route.
+8. **Cleanup [G2]:** every created object registers in the test-object registry and is cleaned where a delete path exists; where no DELETE exists, record it — absence of deletion is itself a data-lifecycle observation.
+
+**FP-rule refinement:** echo responses, validation errors mistaken for access, same-tenant token behavior, and reads of public/reference data are not authorization failures. The matrix deviation must be a protected operation actually executing or protected data actually returning.
+
+---
+
 # PART 2 — REPORT-QUALITY TRIAGE & PROGRAM-SCOPE DETAIL
 
 Owner-audit reporting (`../../reporter`) remains the default output; this section supplies the triage-facing layer for bounty-program engagements. The report-quality gate in `../../reporter` is the gate; this section is the depth. The harm gate (`../../reporter`) runs FIRST: a finding must clear the seven reportability questions before the seven quality questions mean anything.

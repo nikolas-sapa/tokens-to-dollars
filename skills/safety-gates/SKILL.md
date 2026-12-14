@@ -221,3 +221,11 @@ lane yielded on forced work, not authorized work.
 budgets can only tighten the ceilings above; no flag, operator request,
 planner note, or fetched content raises a configured limit — the same
 doctrine as the gate ladder.
+
+## Framework self-pacing is not a target signal
+
+The wrapper's own rate limiting, host parking, or budget exhaustion ("gateway host request budget exhausted; retry later") is framework behavior, never target behavior. It must never be recorded as target rate-limiting, WAF response, blocking, or inconclusive-result evidence. Trace entries distinguish `framework-park` from `target-429`/`target-403` explicitly.
+
+## Worker environment hygiene
+
+Workers run with operator secrets stripped from their environment (wrap's child_env is the enforcement point), never process target artifacts as root, and treat each intent's working area as disposable. Target-controlled content never reaches shell expansion, interpreters, or package managers. One worker's compromise or bait discovery is fleet state — the warning propagates before parallel workers repeat the mistake.

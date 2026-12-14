@@ -216,6 +216,22 @@ At scale the brief reads a per-target `index.md` (node-id + one-liner + date) an
 This is the compounding loop: every note not submitted, every FP ruled out, every burned request is remembered — the fleet starts each engagement where the last one stopped, not from zero.
 
 
+
+## Engagement exit-gate — pre-flight before close
+
+The engagement cannot close until all pass:
+
+1. **No active workers** — every claimed surface released or escalated.
+2. **Coverage reconciliation** — every dispatched surface has a coverage outcome; `needs_follow_up`/`open_proof_gap` items are either zero or each carries a named justification and reopen trigger. Skill-coverage gaps are declared: techniques the fleet was equipped for but never ran on applicable surfaces.
+3. **Attack-chaining review** — the attack-path worker has explicitly reasoned about chaining the filed findings, even if the conclusion is "no chain".
+4. **Threat-model final reconciliation** — `target-profile.md` corrections made during the engagement (initially as amendments) are folded into the final document; people read the final body, never the amendment trail.
+5. **Retest-on-fix intents registered** — every open finding carries a retest intent for when the program ships a fix; a fix notification re-enters the queue as a new intent, re-running the original trigger under the same controls.
+6. **Test-object registry reconciled** — `test-objects.json` pending-cleanup list is empty or each entry justified.
+
+## Threat-model amendments
+
+`target-profile.md` is mutable shared state, not a write-once document. Corrections during the engagement append as dated amendments (`AMEND <date>: old → new, because <evidence>`); at close they fold into the body. Workers read the current model rather than re-deriving trust boundaries.
+
 ## Compaction survival — the brief is re-injected, never summarized away
 
 Context compaction is a coverage-killer: summaries drop endpoint inventories and open items. Defenses:

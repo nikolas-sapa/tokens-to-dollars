@@ -79,7 +79,7 @@ A catalogue entry is a testing hypothesis, not proof of a vulnerability.
 
 **ID-01 | G2 — Registration and identity verification**
 
-Determine whether unverified accounts receive capabilities requiring verified identity.
+Determine whether unverified accounts receive capabilities requiring verified identity. Include registration overwrite: re-registering an existing username/email must never merge, overwrite, or reset the existing account. Check OTP/captcha recipient binding — a code issued to one phone/email must not validate a different one.
 
 **ID-02 | G2 — Password reset and account recovery**
 
@@ -247,7 +247,7 @@ Review whether browser origins can read protected cross-origin content beyond in
 
 **API-15 | G3 — API rate limits and resource budgets**
 
-Review quotas and resource controls without generating production load or charges. Include bounded OTP/reset attempt limits, header/parameter identity confusion, user-agent/cookie dependence, random-parameter cache/key effects, large-entity handling, oversized-cookie handling, and image/document decompression limits through configuration review or inert samples. Never run SYN floods, slowloris-style holds, pixel floods, or production load tests unless explicitly authorized in a controlled environment.
+Review quotas and resource controls without generating production load or charges. Rate limits must key on normalized identity: trailing whitespace, `+`/00-country-code variants, case, dot/plus email normalization, and homoglyph-equivalent inputs must all hit the same counter. Include bounded OTP/reset attempt limits, header/parameter identity confusion, user-agent/cookie dependence, random-parameter cache/key effects, large-entity handling, oversized-cookie handling, and image/document decompression limits through configuration review or inert samples. Never run SYN floods, slowloris-style holds, pixel floods, or production load tests unless explicitly authorized in a controlled environment.
 
 **API-16 | G1 — API version lifecycle**
 
