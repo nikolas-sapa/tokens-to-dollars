@@ -105,6 +105,10 @@ Verify server-side session invalidation using owned sessions and harmless protec
 
 Evaluate issuer, audience, expiration, signature, and intended-use enforcement using permitted test-token variants.
 
+**ID-07+ | G2/G3 — JWT attack battery**
+
+Where tokens are JWTs: alg:none and empty-signature variants; RS256-to-HS256 confusion (verify with the public key as HMAC secret — fetchable keys make this trivial where accepted); `kid` injection shapes (SQLi in key lookup, path traversal to predictable-content files whose contents become the HMAC secret); `jku`/`x5u` URL substitution against weak allowlists; claim mass-assignment (role/isAdmin/tenant/scope). Verification is offline crypto analysis plus one crafted-token acceptance test — never a spray.
+
 **ID-08 | G2 — OAuth/OIDC security**
 
 Review state, nonce, PKCE, redirect binding, token audience, and account linking with owned identities.
@@ -112,6 +116,10 @@ Review state, nonce, PKCE, redirect binding, token audience, and account linking
 **ID-09 | G3 — SAML and SSO lifecycle**
 
 Review assertion validation, provisioning, deprovisioning, and trust configuration in an approved environment.
+
+**ID-09+ | G2/G3 — SAML assertion battery additions**
+
+Full node-signing map first: which elements are signed, which attribute drives identity binding. Then: unsigned-assertion acceptance, signature wrapping placements, Audience/Recipient/Destination validation gaps, multi-tenant issuer confusion, replay within validity windows (`InResponseTo`, `NotOnOrAfter`), email-binding case-folding (`Victim@x` versus `victim@x`), XXE in the SAML parse path. SP-initiated versus IdP-initiated flows often differ in validation rigor — test both.
 
 **ID-10 | G2 — Passkeys and WebAuthn**
 
@@ -159,7 +167,7 @@ Test tenant boundaries using two owned organizations and uniquely marked resourc
 
 **AUTH-06 | G2 — Collection filtering, search, and export authorization**
 
-Compare object-detail permissions with list, search, aggregation, and export behavior. Include export-content risks: CSV/spreadsheet formula injection (`=`, `+`, `-`, `@` prefixed cells executing when a victim opens the export in a spreadsheet application) where attacker-controlled fields flow into exports other users download.
+Compare object-detail permissions with list, search, aggregation, and export behavior. Include export-content risks: CSV/spreadsheet formula injection (`=`, `+`, `-`, `@` prefixed cells executing when a victim opens the export in a spreadsheet application) where attacker-controlled fields flow into exports other users download. Grep every captured response for sensitive keys (`password`, `salt`, `id_card`, `bankCard`, `phone`) — complete values in routine responses are standalone findings. Grep detail/preview/playback JSON for direct media URLs (`.flv/.m3u8/.mp4` stream/download keys) and replay each anonymously — unauthenticated playback of paid media is broken gating; then check signature TTL/Referer/IP binding.
 
 **AUTH-07 | G2 — File links and signed URLs**
 
@@ -251,7 +259,11 @@ Review whether browser origins can read protected cross-origin content beyond in
 
 **API-15 | G3 — API rate limits and resource budgets**
 
-Review quotas and resource controls without generating production load or charges. Rate limits must key on normalized identity: trailing whitespace, `+`/00-country-code variants, case, dot/plus email normalization, and homoglyph-equivalent inputs must all hit the same counter. Include bounded OTP/reset attempt limits, header/parameter identity confusion, user-agent/cookie dependence, random-parameter cache/key effects, large-entity handling, oversized-cookie handling, and image/document decompression limits through configuration review or inert samples. Never run SYN floods, slowloris-style holds, pixel floods, or production load tests unless explicitly authorized in a controlled environment.
+Review quotas and resource controls without generating production load or charges. Rate limits must key on normalized identity: trailing whitespace, `+`/00-country-code variants, case, dot/plus email normalization, and homoglyph-equivalent inputs must all hit the same counter. Additional vectors: session-cookie reset (counter keyed to cookie — delete it), length overflow (gateway truncates over-long numbers, counter sees a different key), parameter pollution (`phone=A&phone=A` or array shapes sending twice), multi-interface inconsistency (`/api/` versus `/api/v2/` counters unshared). Include bounded OTP/reset attempt limits, header/parameter identity confusion, user-agent/cookie dependence, random-parameter cache/key effects, large-entity handling, oversized-cookie handling, and image/document decompression limits through configuration review or inert samples. Never run SYN floods, slowloris-style holds, pixel floods, or production load tests unless explicitly authorized in a controlled environment.
+
+**API-15+ | G2 — CORS misconfiguration battery additions**
+
+Beyond reflect-any-origin: null-origin reads (`Origin: null` echoes — sandboxed iframes and data: URIs produce null origins attacker-side); missing `Vary: Origin` cache poisoning (two different origins receiving the same ACAO value means the cache key ignores Origin — warm-with-attacker-origin then victims read poisoned credentialed responses); the origin-regex bypass corpus (suffix/prefix overlap domains, missing end anchors, unescaped dots, unicode homoglyphs, port confusion); JSONP endpoints as a CORS-independent read primitive (`<script src>` is not CORS-gated — callback parameters on authenticated JSON endpoints leak cross-origin by design).
 
 **API-16 | G1 — API version lifecycle**
 
@@ -413,9 +425,13 @@ Review owner-supplied monitoring architecture and security control evidence.
 
 ## CATEGORY F — INFRASTRUCTURE, CLOUD, AND DELIVERY SECURITY
 
+**WEB-16b | G2 — server path-normalization differentials**
+
+Java-servlet-class shapes: semicolon path-parameter truncation (`/;/admin/x` — the filter's prefix check sees the raw URI, the dispatcher routes normalized), `..//` confusion, and framework filter-coverage gaps (prefix-protected `/system/menu/**` while sibling `/system/dept/x` is open). Audit oracle: compare what the security filter matches (`getRequestURI`) against what the dispatcher routes (`getServletPath`) — any divergence is a bypass candidate. Generalizes: any proxy-to-backend path normalization difference is an authorization boundary question.
+
 **INFRA-01 | G1 — TLS and HTTPS enforcement**
 
-Review certificates, protocols, and HTTPS security on approved hosts.
+Review certificates, protocols, and HTTPS security on approved hosts. IIS-class shapes: tilde shortname enumeration (`/~` and 8.3 shortname probes revealing file existence by error differential — inventory-level, never brute force), legacy handler diagnostics.
 
 **INFRA-02 | G1 — DNS and dangling service references**
 

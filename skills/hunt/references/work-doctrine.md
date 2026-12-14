@@ -75,3 +75,8 @@ Before declaring any surface exhausted or any hypothesis dead:
 6. Is my negative result recorded with the conditions it holds under?
 7. Am I about to write "not vulnerable" when I mean "not tested"?
 8. Did the evidence land verbatim, or am I remembering it?
+
+## Reproduction windows and concurrency shapes
+
+- Races and overflows reproduce best off-peak (03:00-05:00 target-local) and immediately after deploys; rate-limit burst windows are ≤30s against 60s sliding counters; re-test authorization surfaces within 24-48h of a feature shipping or a JS bundle changing.
+- Multi-device/multi-session concurrency: checks evaluated at sheet-open or flow-start do not re-fire at completion — N sessions each completing the same first-time/one-time action can stack the benefit. Test with owned accounts only; real money movement needs program coordination.
