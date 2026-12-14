@@ -111,5 +111,33 @@ class OracleTest(unittest.TestCase):
             out = json.loads(p.stdout)
             self.assertEqual(out["verdict"], "FAIL")
 
+
+    def test_markup_canary_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            canary = "t2d<svg/onload=1>'x"
+            r = write(d, "r.txt", make(body="<html>Results for: " + canary + "</html>"))
+            p = run("reflection", "--canary", canary, "--response", r)
+            out = json.loads(p.stdout)
+            self.assertEqual(out["verdict"], "PASS")
+
+    def test_markup_canary_encoded_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            canary = "t2d<svg/onload=1>'x"
+            escaped = "t2d&lt;svg/onload=1&gt;&#x27;x"
+            r = write(d, "r.txt", make(body="<html>Results for: " + escaped + "</html>"))
+            p = run("reflection", "--canary", canary, "--response", r)
+            out = json.loads(p.stdout)
+            self.assertEqual(out["verdict"], "FAIL")
+
+    def test_markup_canary_page_markup_not_false_survival(self):
+        # page-legitimate <script> tags must not count as partial survival
+        with tempfile.TemporaryDirectory() as d:
+            canary = "t2d<svg/onload=1>'x"
+            escaped = "t2d&lt;svg/onload=1&gt;&#x27;x"
+            r = write(d, "r.txt", make(body="<html><script>var a=1;</script>Results: " + escaped + "</html>"))
+            p = run("reflection", "--canary", canary, "--response", r)
+            out = json.loads(p.stdout)
+            self.assertEqual(out["verdict"], "FAIL")
+
 if __name__ == "__main__":
     unittest.main()
