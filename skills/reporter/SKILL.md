@@ -19,6 +19,34 @@ Hard rule: this skill never submits. No platform write APIs, no
 "ready-to-send" flag, no auto-fill of submission forms. A human reads the
 draft, checks the box, and hits submit.
 
+
+
+## Mechanical pre-draft gate — required
+
+Before any draft is written, the finding record must pass `tools/pre-report-gate/gate.py` with exit 0. The gate mechanically kills findings missing counterevidence, closure state, scope determination, evidence-on-disk, session attribution, dedupe `novel` verdict, or a provable chain. Judgment does not override the gate; a killed finding goes back to verification or dies.
+
+## Pre-draft counterevidence and cold-reader review
+
+Before drafting, the finding record must carry three fields:
+
+- **counterevidence** — the strongest argument *against* the finding: why
+  this might be intended behavior, a misread, a cache artifact, a control
+  working as designed. If you cannot argue against it, you have not looked.
+- **confidence + confidence_rationale** — honest level (high/medium/low);
+  static-analysis-only evidence caps at medium. The rationale names the
+  exact gap ("not replayed independently", "no committed-state proof").
+- **severity_change_conditions** — the single piece of evidence that would
+  raise or lower severity. Empty means unexamined.
+
+**Cold-reader review.** Before the draft is finalized, two context-isolated
+reviews run: a triager-role read (does this convince a skeptical triager
+with no context) and a component-owner read (would the engineer who owns
+this code accept the root cause). Reviewers share nothing with the writer —
+no chat history, no hypothesis framing, only the evidence bundle. Where
+feasible, a third pass replays the exploit steps fresh from the written
+steps alone, from a second account. A draft that only convinces its author
+is not done.
+
 ## Universal report skeleton
 
 Every draft carries these sections, in this order:
@@ -305,6 +333,9 @@ That paragraph is what separates valid from accurate-but-rejected.
 1. **Attacker real?** Named actor + required access level, not "anyone".
 2. **User harm real?** Named victim + concrete loss, not "bad practice".
 3. **In scope?** Asset and bug class both inside the manifest; cite the line.
+   Run `tools/scope-audit/audit.py` over the evidence capture directory;
+   denied or outside hosts in the PoC block drafting until a human clears
+   them as quoted/third-party context rather than test traffic.
 4. **Reproducible?** Core trigger fires in 3 numbered steps or fewer.
 5. **Evidence attached?** Every claim maps to a file in
    `evidence/<finding-id>/`; claims without files get deleted, not softened.

@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 # Per tool: json = flag that makes it emit JSON/JSONL on stdout,
 # rate = flag enforcing a req/sec cap, rate_ms = flag enforcing a
@@ -439,6 +440,28 @@ def authfail_in_line(line):
     return None
 
 
+def denied_status_in_line(line):
+    """401/403/429 status visible in one tool output line, else None."""
+    statuses = []
+    try:
+        obj = json.loads(line)
+    except ValueError:
+        obj = None
+    if isinstance(obj, (dict, list)):
+        for v in _walk_values(obj, STATUS_KEYS):
+            try:
+                statuses.append(int(v))
+            except (TypeError, ValueError):
+                pass
+    else:
+        for m in AUTH_STATUS_RE.finditer(line):
+            statuses += [int(g) for g in m.groups() if g]
+    for status in statuses:
+        if status in (401, 403, 429):
+            return status
+    return None
+
+
 def host_of(tok):
     """Return the hostname/IP a token points at, else None."""
     tok = tok.strip()
@@ -566,10 +589,22 @@ def match(pat, host, subs):
         pass
     if pat.startswith("*."):
         base = pat[2:]
-        return host == base or host.endswith("." + base)
+        return host.endswith("." + base)
     if "*" in pat:
         return re.fullmatch(re.escape(pat).replace(r"\*", ".*"), host) is not None
     return host == pat or (subs and host.endswith("." + pat))
+
+
+def line_hosts(line):
+    """Candidate hosts in one input line: the whole token when it is a
+    URL/host, plus every hostname/IP literal embedded in mixed text
+    (raw requests, Host:/Referer: headers, shell fragments)."""
+    out = []
+    h = host_of(line)
+    if h:
+        out.append(h)
+    out += HOST_RE.findall(line) + IPV4_RE.findall(line)
+    return list(dict.fromkeys(out))
 
 
 def file_hosts(path):
@@ -578,10 +613,7 @@ def file_hosts(path):
     out = []
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
-            h = host_of(line)
-            if h:
-                out.append(h)
-            out += HOST_RE.findall(line) + IPV4_RE.findall(line)
+            out += line_hosts(line)
     return out
 
 
@@ -644,9 +676,12 @@ def extract_targets(tdef, args, stdin_text):
                     cands += HOST_RE.findall(val) + IPV4_RE.findall(val)
         elif os.path.exists(a):
             # an existing path we were not told is a target file may still
-            # hold targets (raw requests, trufflehog file args)
+            # hold targets (raw requests, trufflehog file args). Scope is a
+            # fail-closed control: once a manifest is in play every readable
+            # file operand is content that can carry targets, not only the
+            # flags we happen to model.
             saw_targetish = True
-            if tdef.get("posfile") and os.path.isfile(a):
+            if os.path.isfile(a):
                 try:
                     cands += file_hosts(a)
                 except OSError as e:
@@ -657,9 +692,7 @@ def extract_targets(tdef, args, stdin_text):
                 cands.append(h)
         i += 1
     for line in stdin_text.splitlines():
-        h = host_of(line)
-        if h:
-            cands.append(h)
+        cands += line_hosts(line)
     return cands, saw_targetish, unreadable
 
 
@@ -693,6 +726,26 @@ def emit_outfile(tool, path, scrub=None):
     return recs
 
 
+def child_env():
+    """Environment for third-party hunter binaries. These tools need PATH
+    and a writable HOME, not cloud/provider tokens, proxy credentials, or
+    agent-control variables. Operators can pass through named variables
+    explicitly with T2D_WRAP_ENV_PASSTHROUGH."""
+    keep = {"PATH", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "LC_CTYPE",
+            "SSL_CERT_FILE", "SYSTEMROOT", "COMSPEC"}
+    extra = {x.strip() for x in
+             os.environ.get("T2D_WRAP_ENV_PASSTHROUGH", "").split(",")
+             if x.strip()}
+    env = {k: os.environ[k] for k in sorted(keep | extra) if k in os.environ}
+    home = os.path.join(tempfile.gettempdir(), "t2d-empty-home")
+    try:
+        os.makedirs(home, mode=0o700, exist_ok=True)
+        env["HOME"] = home
+    except OSError:
+        env.pop("HOME", None)
+    return env
+
+
 def ident_ok(exe, marker):
     """PATH can bind a different binary under a wrapped tool's name — the
     Python `httpx` client CLI shadows ProjectDiscovery httpx. The resolved
@@ -700,12 +753,96 @@ def ident_ok(exe, marker):
     for flag in ("-version", "-h"):
         try:
             p = subprocess.run([exe, flag], capture_output=True, text=True,
-                               timeout=15, stdin=subprocess.DEVNULL)
+                               timeout=15, stdin=subprocess.DEVNULL,
+                               env=child_env())
         except (OSError, subprocess.SubprocessError):
             continue
         if marker in ((p.stdout or "") + (p.stderr or "")).lower():
             return True
     return False
+
+
+def pacing_path(prog):
+    return os.path.join(ROOT, "memory", "targets", prog, "pacing.json")
+
+
+def pacing_read(prog):
+    """Per-program adaptive pacing state. AIMD with trip memory: rates
+    only ever decrease on target-denial evidence and recover slowly on
+    clean runs — the target's signals, never the framework's, drive it."""
+    path = pacing_path(prog)
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def pacing_write(prog, state):
+    path = pacing_path(prog)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+    with os.fdopen(fd, "w") as f:
+        json.dump(state, f, indent=2, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def pacing_effective_rate(prog, tool, cap):
+    """Effective rate = min(configured cap, AIMD state). State starts at
+    cap; a trip halves it (floor 1); clean runs additively recover +1 per
+    run, never above cap."""
+    if not prog or cap is None:
+        return cap, None
+    state = pacing_read(prog)
+    entry = state.get(tool) or {}
+    cur = entry.get("rate")
+    if cur is None:
+        return cap, state
+    eff = max(1, min(cap, cur))
+    if eff < cap:
+        warn("adaptive pacing: %s rate clamped to %d rps (cap %d) after %d trip(s)"
+             % (tool, eff, cap, entry.get("trips", 0)))
+    return eff, state
+
+
+def pacing_update(prog, tool, cap, state, tripped):
+    if not prog or state is None or cap is None:
+        return
+    entry = state.get(tool) or {"rate": cap, "trips": 0, "clean_runs": 0}
+    if tripped:
+        entry["rate"] = max(1, entry.get("rate", cap) // 2)
+        entry["trips"] = entry.get("trips", 0) + 1
+        entry["clean_runs"] = 0
+        entry["last_trip"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    else:
+        entry["clean_runs"] = entry.get("clean_runs", 0) + 1
+        entry["rate"] = min(cap, entry.get("rate", cap) + 1)
+    state[tool] = entry
+    try:
+        pacing_write(prog, state)
+    except OSError:
+        pass  # pacing is advisory state; a write failure must never break the run
+
+
+# Tools accepting arbitrary headers: inject a contact/identity UA so
+# program owners can reach us and our traffic is honestly labeled. Never
+# overrides a user-supplied User-Agent.
+HEADER_CAPABLE = {"httpx": "-H", "nuclei": "-H", "ffuf": "-H", "katana": "-H"}
+T2D_UA = "tokens-to-dollars-research/1.0 (authorized-scope; contact in roe-manifest)"
+
+
+def inject_identity_headers(final, tool, tool_args, prog):
+    flag = HEADER_CAPABLE.get(tool)
+    if not flag:
+        return final
+    if any("user-agent" in a.lower() for a in tool_args):
+        return final
+    ua = T2D_UA
+    if prog:
+        ua = "tokens-to-dollars-research/1.0 (program=%s; authorized-scope)" % prog
+    return final + [flag, "User-Agent: " + ua]
 
 
 def main(argv):
@@ -729,11 +866,21 @@ def main(argv):
     ap.add_argument("--manifest", help="roe-manifest.md from skills/scope-parser")
     ap.add_argument("--budget", type=int, help="max target count this run may touch")
     ap.add_argument("--rate", type=int, help="req/sec cap, mapped to the tool's native flag")
+    ap.add_argument("--max-denied", type=int,
+                    help="halt after more than N denied/rate-limited responses (default 20 with a manifest, 0 disables)")
     ap.add_argument("--json", action="store_true",
                     help="wrap every stdout line as {\"tool\":..., \"line\":...}")
     ap.add_argument("--allow-unmanifested", action="store_true",
                     help="run without a manifest (loud override)")
     wa = ap.parse_args(wargs)
+
+    # Stop conditions are global, not per-worker convention. The operator
+    # drops either sentinel and every network-capable dispatch through this
+    # egress point fails closed until a human clears it.
+    for stop in (os.path.join(ROOT, "memory", "STOP"),
+                 os.path.join(ROOT, "memory", "runs", "STOP")):
+        if os.path.exists(stop):
+            return die(3, "global stop sentinel present at %s; refusing dispatch" % stop)
 
     manifest = None
     mprog = None
@@ -751,6 +898,21 @@ def main(argv):
         sys.stderr.write(NO_MANIFEST % tool)
         if not wa.allow_unmanifested:
             return 2
+        # Strict override discipline: an unmanifested run is never quiet.
+        # It is rate-forced, budget-capped, and audit-logged — the loud
+        # override leaves a machine-observed record every time.
+        try:
+            audit_dir = os.path.join(ROOT, "memory", "audit")
+            os.makedirs(audit_dir, exist_ok=True)
+            with open(os.path.join(audit_dir, "unmanifested.jsonl"), "a") as f:
+                f.write(json.dumps({
+                    "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "tool": tool, "override": "allow-unmanifested",
+                    "provenance": "machine-observed",
+                    "args_shape": [a[:2] + "…" if len(a) > 2 else a for a in tool_args],
+                }, sort_keys=True) + "\n")
+        except OSError:
+            pass
 
     session_prog = session_slot = None
     if manifest and manifest.get("session"):
@@ -797,6 +959,13 @@ def main(argv):
     if wa.budget is not None and len(set(cands)) > wa.budget:
         return die(3, "%d distinct targets exceeds --budget %d"
                    % (len(set(cands)), wa.budget))
+    max_denied = wa.max_denied
+    if max_denied is None and manifest:
+        max_denied = 20
+    if max_denied is not None and max_denied < 0:
+        return die(2, "--max-denied must be >= 0")
+    if max_denied == 0:
+        max_denied = None
 
     deny = tdef.get("deny_flags") or set()
     bad = sorted(a.split("=")[0] for a in tool_args
@@ -825,6 +994,15 @@ def main(argv):
     rate = wa.rate or (manifest or {}).get("rps_cap")
     if manifest and rate is None:
         rate = 1  # unstated/null rps_cap -> default-safe <=1 rps
+    if manifest is None:
+        # unmanifested override: no program RoE exists, so the only honest
+        # ceiling is the most conservative one — regardless of --rate
+        rate = 1
+        if wa.budget is None:
+            wa.budget = 1
+    pacing_state = None
+    if rate:
+        rate, pacing_state = pacing_effective_rate(mprog, tool, rate)
     if rate:
         if tdef.get("rate") and not any(a.split("=")[0] == tdef["rate"] for a in tool_args):
             final += [tdef["rate"], str(rate)]
@@ -866,6 +1044,8 @@ def main(argv):
         os.close(fd)
         final += [ospec["flag"], ofile] + list(ospec.get("args") or [])
 
+    final = inject_identity_headers(final, tool, tool_args, mprog)
+
     tmp = None
     try:
         stdin = None
@@ -876,7 +1056,8 @@ def main(argv):
             stdin = tmp
         proc = subprocess.Popen(final, stdin=stdin, stdout=subprocess.PIPE,
                                 stderr=(subprocess.PIPE if scrub else None),
-                                universal_newlines=True, errors="replace")
+                                universal_newlines=True, errors="replace",
+                                env=child_env())
         err_thread = None
         if scrub:
             err_thread = threading.Thread(target=pump_err,
@@ -885,11 +1066,31 @@ def main(argv):
             err_thread.start()
         parser = LINE_PARSERS.get(tool)
         auth_fail = None
+        denied_count = 0
+        denied_halt = None
         for raw in proc.stdout:
             line = raw.rstrip("\n")
             if session_prog and auth_fail is None:
                 auth_fail = authfail_in_line(line)
+            status = denied_status_in_line(line)
+            if status:
+                denied_count += 1
             emit(tool, scrub(line) if scrub else line, wa.json, parser)
+            if max_denied is not None and denied_count > max_denied:
+                denied_halt = "%d denied/rate-limited responses exceeds intent ceiling %d" % (
+                    denied_count, max_denied)
+                break
+        if denied_halt:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=2)
+            if err_thread:
+                err_thread.join(timeout=2)
+            pacing_update(mprog, tool, rate, pacing_state, tripped=True)
+            return die(3, denied_halt + "; intent halted")
         rc = proc.wait()
         if err_thread:
             err_thread.join(timeout=2)
@@ -908,6 +1109,10 @@ def main(argv):
             for rec in emit_outfile(tool, ofile, scrub):
                 print(json.dumps({"tool": tool, "record": rec},
                                  sort_keys=True))
+        if denied_count > 0:
+            pacing_update(mprog, tool, rate, pacing_state, tripped=True)
+        elif rc == 0:
+            pacing_update(mprog, tool, rate, pacing_state, tripped=False)
         return rc
     except BrokenPipeError:
         return proc.wait()

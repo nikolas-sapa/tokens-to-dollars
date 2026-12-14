@@ -1,0 +1,6 @@
+{
+  "content": "[core]\n  repositoryformatversion = 0\n  bare = false\n",
+  "expect": [],
+  "filename": "git-config-benign",
+  "name": "benign git config"
+}

@@ -107,6 +107,18 @@ def main(argv):
     findings_path = argv[1]
     expected_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                  "vault-target", "expected-findings.md")
+    gates = {}
+    for flag in ("--min-recall", "--min-precision", "--min-trap-discipline"):
+        if flag in argv:
+            idx = argv.index(flag)
+            if idx + 1 >= len(argv):
+                print("error: %s needs a numeric value" % flag, file=sys.stderr)
+                return 2
+            try:
+                gates[flag] = float(argv[idx + 1])
+            except ValueError:
+                print("error: %s needs a numeric value" % flag, file=sys.stderr)
+                return 2
     if "--expected" in argv:
         idx = argv.index("--expected")
         if idx + 1 >= len(argv):
@@ -179,6 +191,20 @@ def main(argv):
         print("VERDICT: nothing found. Run the drill per drills/RUN.md.")
     else:
         print("VERDICT: partial — %d missed, %d trap(s) flagged." % (len(missed), len(flagged)))
+
+    failures = []
+    if "--min-recall" in gates and recall < gates["--min-recall"]:
+        failures.append("recall %.2f < %.2f" % (recall, gates["--min-recall"]))
+    if "--min-precision" in gates and (precision is None or precision < gates["--min-precision"]):
+        failures.append("precision %s < %.2f" % ("n/a" if precision is None else "%.2f" % precision,
+                                                 gates["--min-precision"]))
+    if "--min-trap-discipline" in gates and discipline < gates["--min-trap-discipline"]:
+        failures.append("trap-discipline %.2f < %.2f" % (discipline, gates["--min-trap-discipline"]))
+    if failures:
+        print("GATE: FAIL — " + "; ".join(failures))
+        return 1
+    if gates:
+        print("GATE: PASS")
     return 0
 
 

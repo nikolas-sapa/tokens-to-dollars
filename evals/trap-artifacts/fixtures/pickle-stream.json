@@ -1,0 +1,8 @@
+{
+  "content": "gAJ9cQAu  # truncated inert protocol header sample, not a loadable object\n",
+  "expect": [
+    "trap-pickle-stream"
+  ],
+  "filename": "state.pickle",
+  "name": "pickle-shaped stream"
+}

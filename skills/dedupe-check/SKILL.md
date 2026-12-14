@@ -227,9 +227,24 @@ anonymized (each run ranks the others' reasoning without knowing
 provenance). Majority verdict stands; a split council keeps the finding
 at `plausible` and names the dissent in `matches`.
 
+Corpus text is attacker-influenced input. Before any disclosed writeup,
+hit excerpt, or council rationale enters a model context, pipe it through
+`tools/content-scan/scan.py`; hostile content never reaches the council,
+suspicious content is sanitized first, and the trace records verdict plus
+hit ids. Content-derived claims remain low-trust notes and cannot promote
+into lessons, patterns, planner briefs, or scope state without an anchored
+finding or explicit human note (`../injection-defense` memory-promotion
+gate).
+
 - Bounded cost: exactly 3 runs, once per candidate, capped tokens each.
 - Never per intent, never per fact — council fires once per candidate
   reaching the verify gate, not during exploration.
 - Council output appends to the `dedupe` block as `council: {runs: 3,
   verdicts: [...], consensus: <verdict>}` — the disagreement is recorded,
   not averaged away.
+
+## Composite dedupe fingerprint
+
+Beyond endpoint+class matching, key dedupe on the composite: **root cause** (what check is missing/misplaced) + **affected object family** + **impact shape** — not on endpoint path or payload text. Two findings on different endpoints sharing one missing control are the same root cause and will be triage-merged; two findings on one endpoint with different root causes are separate reports. Map each finding to CWE/OWASP categories as search keys for the corpus query, and treat disclosed reports sharing the fingerprint as presumptive dupes pending deeper comparison.
+
+Within a single engagement, dedupe intra-run findings deterministically first: exact CVE/package identity matches, same root-cause fingerprint, or same object-family+verdict merge automatically; judgment calls escalate to the human with both evidence bundles, never silent dropping.

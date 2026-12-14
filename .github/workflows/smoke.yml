@@ -35,9 +35,59 @@ jobs:
           EOF
           python3 tools/ledger/ledger.py --ledger /tmp/sample.md
 
+
+      - name: injection eval harness
+        run: python3 evals/injection/run.py
+
+      - name: verifier canary harness
+        run: python3 evals/verifier-canary/run.py
+
+      - name: wrap scope-extraction tests
+        run: python3 tools/wrap/test_wrap_scope.py
+
+      - name: egress scanner regression tests
+        run: python3 tools/content-scan/test_egress.py
+
+      - name: guardian interpreter-payload tests
+        run: python3 tools/guardian/test_guardian.py
+
+      - name: trap artifact regression harness
+        run: python3 evals/trap-artifacts/run.py
+
+      - name: scope audit regression tests
+        run: python3 tools/scope-audit/test_scope_audit.py
+
+      - name: search query adapter regression tests
+        run: python3 tools/search-queries/test_search_queries.py
+
+      - name: test-objects registry tests
+        run: python3 tools/test-objects/test_registry.py
+
+      - name: engagement tracker tests
+        run: python3 tools/engagement/test_engagement.py
+
+      - name: pre-report gate tests
+        run: python3 tools/pre-report-gate/test_gate.py
+
+      - name: oracle registry tests
+        run: python3 tools/oracles/test_oracle.py
+
+      - name: scope importer tests
+        run: python3 tools/scope-import/test_importer.py
+
+      - name: egress proxy tests
+        run: python3 tools/egress-proxy/test_proxy.py
+
+      - name: adaptive pacing tests
+        run: python3 tools/wrap/test_pacing.py
+
+      - name: node CLI syntax
+        run: node --check bin/tokens-to-dollars.js
+
       - name: wrap manifest gate + missing-binary path
         run: |
-          cat > /tmp/m.md <<'EOF'
+          mkdir -p memory/targets/smoke
+          cat > memory/targets/smoke/roe-manifest.md <<'EOF'
           # RoE Manifest - smoke
           ## authorized_assets
           - asset: "*.example.com" type: wildcard-domain eligible_for_bounty: true
@@ -45,4 +95,5 @@ jobs:
           - "excluded.example.com"
           ## rate_limits
           EOF
-          python3 tools/wrap/wrap.py subfinder -d example.com -- --manifest /tmp/m.md || test $? -eq 127
+          python3 tools/wrap/wrap.py subfinder -d www.example.com -- --manifest memory/targets/smoke/roe-manifest.md < /dev/null || test $? -eq 127
+          ! python3 tools/wrap/wrap.py subfinder -d example.com -- --manifest memory/targets/smoke/roe-manifest.md < /dev/null

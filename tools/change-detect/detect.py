@@ -105,6 +105,49 @@ class AllowlistRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+# Volatile-content normalization: csrf tokens, nonces, timestamps, cache
+# busters, and session-shaped entropy embedded in otherwise-static pages make
+# every fetch hash differently — pure churn, never deploy signal. Normalized
+# before hashing so the sha256 tracks structure, not noise.
+VOLATILE_PATTERNS = [
+    (re.compile(r'(name=["\']csrf[^"\']*["\']\s+content=["\'])[^"\']+', re.I), r"\1VOLATILE"),
+    (re.compile(r'((?:csrf|xsrf|nonce|_token|authenticity_token)["\']?\s*[:=]\s*["\'])[a-zA-Z0-9+/_=-]{8,}', re.I), r"\1VOLATILE"),
+    (re.compile(r'\b(?:ts|timestamp|_t|cachebuster|cache_buster|v|cb)=(?:\d{10,16})\b'), "VOLATILE"),
+    (re.compile(r'\b\d{13}\b'), "VOLATILE_TS_MS"),
+    (re.compile(r'\b[0-9a-f]{32,64}\b'), "VOLATILE_HEX"),
+    (re.compile(r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b', re.I), "VOLATILE_UUID"),
+]
+
+
+def normalize_volatile(body, content_type):
+    """Normalize volatile tokens in text-ish bodies before hashing. Binary
+    bodies are hashed raw — no structure to normalize."""
+    if not any(h in (content_type or "") for h in TEXT_HINTS):
+        return body
+    try:
+        text = body.decode("utf-8", "replace")
+    except Exception:
+        return body
+    for rx, repl in VOLATILE_PATTERNS:
+        text = rx.sub(repl, text)
+    return text.encode("utf-8")
+
+
+def flap_update(w, digest):
+    """Flapping detection: a watch oscillating between hashes (A-B-A-B)
+    is churn, not deploys. Keep a short history; when the new digest was
+    already seen recently, increment the flap counter. Flapping watches
+    get their triggers demoted, never silently dropped."""
+    hist = w.get("hash_history") or []
+    flaps = w.get("flaps", 0)
+    if digest in hist[-3:] and len(hist) >= 2:
+        flaps += 1
+    hist = (hist + [digest])[-6:]
+    w["hash_history"] = hist
+    w["flaps"] = flaps
+    return flaps
+
+
 def fetch(url, opener):
     """HEAD-then-GET. HEAD metadata is advisory; the sha256 is over the GET body."""
     meta = {}
@@ -399,9 +442,10 @@ def do_check(a):
             results[url] = {"result": "error", "kind": kind,
                             "error": "%s: %s" % (type(e).__name__, e)}
             continue
-        digest = hashlib.sha256(body).hexdigest()
+        digest = hashlib.sha256(normalize_volatile(body, meta["content_type"])).hexdigest()
         prev = w.get("sha256")
         result = "unchanged" if prev == digest else ("baseline" if prev is None else "changed")
+        flaps = flap_update(w, digest) if result == "changed" else w.get("flaps", 0)
         cur = bdir / (url_key(url) + ".cur")
         if result == "changed":
             # Don't-wake gate: a diff of the stored bodies must yield a new
@@ -413,10 +457,13 @@ def do_check(a):
                 sig = detect_signals(old_text,
                                      decode_body(body, meta["content_type"]))
                 if sig:
-                    triggers.append(emit_trigger(
-                        a.target, {"kind": kind, "url": url,
-                                   "signal": sorted(sig), "evidence": sig}))
-                    results_sig = ",".join(sorted(sig))
+                    flapping = flaps >= 3
+                    rec = {"kind": kind, "url": url,
+                           "signal": sorted(sig), "evidence": sig}
+                    if flapping:
+                        rec["demoted"] = "flapping watch (%d flaps) — verify manually before dispatch" % flaps
+                    triggers.append(emit_trigger(a.target, rec))
+                    results_sig = ",".join(sorted(sig)) + (" (demoted:flapping)" if flapping else "")
                 else:
                     results[url] = {"gated": "no deploy signal (content-only change)"}
                     results_sig = None

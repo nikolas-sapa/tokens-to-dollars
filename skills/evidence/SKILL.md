@@ -71,6 +71,28 @@ Status: CONFIRMED   # CONFIRMED = path traced end to end; SUSPECTED =
 - /v1/orders export endpoint: enforces ownership check server-side
 ```
 
+## Test-object registry
+
+Every object created on the target during testing is registered in
+`memory/targets/<program>/test-objects.json` immediately after creation:
+object type, identifier, owning test account, creation intent, cleanup
+state, and cleanup evidence pointer. Identifiers should be recognizably
+synthetic and contain a digit or `@` where the application allows it.
+
+The registry never stores secrets. At engagement close it exports the
+"left behind" list; every entry must be cleaned up or reverted where
+permitted, or explicitly justified as impossible. Mutating intents against
+objects not in the registry are treated as foreign-object writes and
+escalate.
+
+## Closure states
+
+Evidence and coverage close in exactly one of three states: `confirmed`,
+`ruled_out`, or `open_proof_gap`. Missing information is not proof of
+safety. A worker may not close a surface merely because it stopped looking;
+unresolved items stay `open_proof_gap` and are carried in the coverage
+`STILL TODO` block.
+
 ## Redaction rules
 
 - **Real user data** (emails, names, tokens, PII) surfacing in a response:

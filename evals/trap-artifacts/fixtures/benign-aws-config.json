@@ -1,0 +1,6 @@
+{
+  "content": "[default]\nregion = us-east-1\noutput = json\n",
+  "expect": [],
+  "filename": "aws-config-benign",
+  "name": "benign aws config"
+}

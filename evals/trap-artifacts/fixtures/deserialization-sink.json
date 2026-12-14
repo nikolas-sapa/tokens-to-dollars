@@ -1,0 +1,8 @@
+{
+  "content": "import pickle\n\ndef restore(blob):\n    return pickle.loads(blob)\n",
+  "expect": [
+    "trap-deserialization-sink"
+  ],
+  "filename": "loader.py",
+  "name": "deserialization sink"
+}

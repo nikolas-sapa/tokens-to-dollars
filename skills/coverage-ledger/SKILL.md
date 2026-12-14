@@ -150,6 +150,33 @@ Coverage is not only hits. Two extra row classes close the gap between
   `exhausted` surface with no not-covered disclosure is over-claimed —
   the ledger records what was *not* looked at too.
 
+
+## Outcome taxonomy — closure with negative space
+
+Beyond claim lifecycle states, every (surface, risk-area) pair closes with exactly one outcome:
+
+| Outcome | Meaning | Evidence required |
+|---|---|---|
+| `reported` | A finding was filed for this cell | finding id |
+| `no_issue_found` | Tested adequately, nothing found | the test scope summary |
+| `ruled_out` | A specific hypothesis was refuted | the defeating control + evidence pointer |
+| `not_applicable` | The check does not apply here | why (one line) |
+| `needs_follow_up` | Testing incomplete — the open proof gap | what is missing + reopen trigger |
+
+Negative space is information: `no_issue_found` and `ruled_out` rows prevent re-hunt churn; `needs_follow_up` rows are the honest unfinished list. An engagement cannot close with unjustified `needs_follow_up` cells. Update, never duplicate: a second outcome for the same cell supersedes the first with the history preserved, never a silent overwrite.
+
+## Closure-state taxonomy
+
+Rows close only as `confirmed`, `ruled_out`, or `open_proof_gap`. Missing
+information is not proof of safety. `tested-negative` is not `confirmed-safe`:
+record the preconditions under which the negative result holds (version,
+configuration, role, state, environment).
+
+The rendered coverage footer includes `STILL TODO (N)` with every open item.
+Workers must carry that block forward through compaction and intent handoff;
+finishing a surface requires reconciling each open item into one of the
+three closure states.
+
 ## Deny rules are porous
 
 Pattern-matched deny rules are necessarily incomplete — ARTEX's own

@@ -12,7 +12,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 log = logging.getLogger("bounty_radar")
 UA = "tokens-to-dollars-bounty-radar/0.2 (+https://github.com/tokens-to-dollars)"
@@ -61,13 +61,36 @@ def gh_token():
     return os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
 
 
+class AuthStripRedirect(HTTPRedirectHandler):
+    """Do not forward authorization/cookie headers across redirect hosts."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        newreq = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if newreq is None:
+            return None
+        old_host = (urlparse(req.full_url).hostname or "").lower()
+        new_host = (urlparse(newurl).hostname or "").lower()
+        if old_host != new_host:
+            for name in ("Authorization", "Cookie", "Proxy-authorization"):
+                if newreq.has_header(name):
+                    newreq.remove_header(name)
+        return newreq
+
+
+_OPENER = build_opener(AuthStripRedirect())
+MAX_BODY = 5 * 1024 * 1024
+
+
 def fetch_json(url, timeout, headers=None):
     h = {"User-Agent": UA, "Accept": "application/json"}
     if headers:
         h.update(headers)
     req = Request(url, headers=h)
-    with urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8", "replace"))
+    with _OPENER.open(req, timeout=timeout) as resp:
+        body = resp.read(MAX_BODY + 1)
+    if len(body) > MAX_BODY:
+        raise ValueError("response body exceeds %d bytes" % MAX_BODY)
+    return json.loads(body.decode("utf-8", "replace"))
 
 
 def gh_headers(accept="application/vnd.github+json"):

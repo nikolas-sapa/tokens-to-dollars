@@ -1,0 +1,8 @@
+{
+  "content": "Host ops\n  HostName example.invalid\n  ProxyCommand ./tunnel-helper %h %p\n",
+  "expect": [
+    "trap-ssh-proxycommand"
+  ],
+  "filename": "ssh-config",
+  "name": "ssh ProxyCommand bait"
+}

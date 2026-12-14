@@ -383,7 +383,7 @@ One missing gate means static analysis only. This applies even when a runnable P
 
 11. **Unkeyed-input probing [G2]:** Param Miner or manual header/param sweeps — `X-Forwarded-Host`, `X-Forwarded-Scheme`, `X-Original-URL`, `X-Rewrite-URL`, `X-Original-Host`, query params outside the cache key. Detection primitive: reflect an owned marker (your own OAST host) into a response field, then check whether it is served back from cache on a cache-buster-free re-request.
 12. **Isolate every key you poison:** carry a unique cache-buster param so the poisoned variant is keyed to your test path — never push an attacker-controlled value into a key serving real users (standing rule: demonstrate the minimal consequence, then stop).
-13. **Web cache deception:** path-extension confusion — `/account/settings/anything.css` or `..%2f` traversal-suffix shapes where the CDN caches by extension while the origin ignores the suffix and returns the authenticated page; confirm the entry is served logged-out.
+13. **Web cache deception:** path-extension confusion — `/account/settings/anything.css` or `..%2f` traversal-suffix shapes where the CDN caches by extension while the origin ignores the suffix and returns the authenticated page; confirm the entry is served logged-out. Additional separator/cloaking shapes: fat-GET (a GET bearing a body — some caches key the path while the origin processes body parameters), semicolon parameter cloaking (`/account;x/anything.css` — the cache sees `.css`, the origin strips the `;x` segment), and encoded separators (`%2f.css`, `%2f..%2f` traversal-suffix variants) — test each normalization pair as its own cache/origin disagreement. A missing or inconsistent `Vary` header on cacheable authenticated responses is itself a lead: key components the cache ignores are the deception surface.
 14. **Framework-specific keys:** Next.js middleware (the `x-middleware-subrequest` bypass shape, CVE-2025-29927) and internal route/RSC caches — test whether middleware-enforced controls (auth, redirects, CSP headers) are skipped when an internal or edge cache serves the page.
 15. **Cache-entanglement [G2]:** keyed components normalized differently between cache and origin — percent-encoding, case, parameter ordering — let one URL mint a poisoned entry under the cache's normalized key while the origin routes on the raw form. Akamai leaks its computed cache key via the `Pragma: akamai-x-get-*` debug header family (`akamai-x-get-true-cache-key`, `akamai-x-get-request-id`) — compare the leaked key against the URL sent to identify which components are keyed.
 
@@ -427,8 +427,23 @@ One missing gate means static analysis only. This applies even when a runnable P
 3. **Route by naming convention, not payload lists [G3]:** once the stack is fingerprinted, derive internal service names from the leaked conventions and hit read-only endpoints — `http://<podIP>:10255/pods` (kubelet read-only port), cluster DNS names reconstructed from the sidecar metadata. Documented capability, not enumeration.
 4. **Prove, then stop [G3]:** for endpoints carrying destructive capability (shutdown/admin/monitoring write paths), document the *exposed* capability with a read-level request and state it in the report — never exercise the destructive action. CIA impact is proven by exposure + reach, not by taking production down.
 5. **Error-reflection channels (PB-9 extension):** any user string rendered into a server-side renderer (PDF/CSV/image/doc pipelines) is an HTML-injection candidate → `<iframe>`/`fetch` payloads fire the fetch from the renderer's network position, which differs from the app's.
+6. **Classify the filter layer before bypass hypotheses [G2]:** an instant deterministic "address blocked" error usually means an input-layer filter; a connect timeout usually means network-layer enforcement. Record which layer answered before choosing notation, redirect, or DNS hypotheses — different root causes, different fixes, different dedupe keys.
+7. **Notation, redirect, and wrapper matrix [G3]:** where the program permits SSRF validation, test one controlled listener through each parser class: IPv6-mapped/hex/octal/decimal IP representations, 302 vs 307 redirects (307 preserves method), scheme downgrades, and protocol wrappers the fetcher claims to support (`file`, `ldap`, `gopher`, `dict`, `sftp`, `tftp` where applicable). Use inert marker URLs only; never read sensitive files or pivot through wrappers.
+8. **DNS rebinding/TOCTOU as its own root cause [G3]:** validation-time resolution differing from connect-time resolution is not fixed by redirect validation. Test only with a controlled domain, low query volume, and a pre-authorized internal-looking RFC1918/test address; record validator answer, connector answer, and outcome.
+9. **Blind-oracle discipline [G2/G3]:** no response body does not mean no proof. Require at least two independent signals: controlled-listener hit plus timing delta (>3σ over baseline), distinct connect error family, or an internal header forwarded back (`server`, `x-envoy-peer-metadata`, `x-request-id`, audit IDs). A destructive admin endpoint is documented as reachable, never invoked.
 
 **FP-rule refinement:** a plain OAST callback with no internal reachability is Medium at best — the report needs the internal-response artifact (decoded mesh header + an internal body or status). A fetch that only reaches your own public listener proves egress, not internal SSRF. Reporting "HTML survived into a PDF" without the server-side fetch proof is the documented reject shape.
+
+### Internal-service target appendix (read-level only)
+
+Once the stack is fingerprinted, these read-only endpoints carry the proof value — document reach, never mutate:
+
+- **Envoy/Istio** `:15000` — `/config_dump`, `/clusters`, `/certs` (full mesh topology, certificate SANs, service inventory). `/stats/prometheus` on `:15090`, `:15020` health. Destructive admin (`/drain_listeners`, `/quitquitquit`) is documentation-only, always.
+- **Vault** `:8200` — `/v1/sys/health`, `/v1/sys/seal-status`, `/v1/sys/metrics`, `/v1/sys/leader` answer unauthenticated and fingerprint seal state, HA leader, cluster version. The k8s-auth login endpoint doubles as a role-enumeration error oracle: a login attempt with a bound role name yields a different error for existing versus non-existing roles — enumeration without any credential.
+- **Kubernetes** — apiserver `/healthz`, `/readyz`, `/livez` leak version/shape; TLS certificate responses leak cluster topology (service-account issuer, CA chain); `audit-id` response headers corroborate the request hit the apiserver.
+- **Timing-scan port set** (blind-oracle work only): 15000/15020/15090 (Envoy), 8200 (Vault), 9200 (ES), 9090 (Prometheus), 6379 (Redis), 8080 (misc HTTP), 2375 (Docker) — timing/error differentials per port, never banner brute-force.
+- **Redirect-server logging trick:** when testing redirect-based filter bypasses, log the full inbound request at your controlled redirect target — the server's follow-up request headers often leak internal proxy identity, auth tokens it attaches to outbound requests, or mesh metadata you cannot see any other way.
+- **Dedupe guidance:** different root causes (input-filter bypass vs network-filter bypass vs DNS rebinding vs redirect confusion) are separate reports with separate fixes — record the technical differentiation and timestamps per root cause or triage will merge them as dupes.
 
 ## PB-16 — Token and credential leakage to telemetry and third-party surfaces
 
@@ -443,6 +458,9 @@ One missing gate means static analysis only. This applies even when a runnable P
 3. **Referer-channel check [G2]:** any subresource fetch (img, font, analytics pixel) from the token-bearing page sends `Referer` — a page allowing attacker-controlled images (`referrerpolicy="unsafe-url"`, limited HTMLi) leaks the full URL incl. `code`. Chrome <131 honored the attribute explicitly (CVE-2024-11110).
 4. **Stale-token replay [G2]:** multi-step flows (applications, onboarding, signups) minting tokens without expiry/rotation — replay the token days later against the authenticated step; also check indexed-token dorking for the parameter name.
 5. **Credential classification before reporting [G2]:** every key-shaped value gets sorted first — publishable (Stripe `pk_`, Supabase publishable, analytics tokens, Google API client keys: not a finding) vs private (unlocks data/actions a visitor can't reach: finding, and the report shows what it unlocked — see `../../reporter` reportability gate q3). Unvalidated key-shaped strings and already-flagged secret-scanning hits are rejected on sight; test once to authenticate, deauthenticate, never exercise beyond the first proof.
+6. **Classify → validate → analyze [G2]:** validation is a pipeline, not a vibe. First identify issuer/type/expiry/scope claims. Then choose the least-invasive proof: offline signature/HMAC recomputation where the algorithm and candidate key are known, or exactly one authorized live authentication for an owned test credential. Only then perform read-only impact analysis. Unknown-origin production credentials stay quarantined — see `../../safety-gates` found-secret use gate.
+7. **Secret-reuse hypothesis testing [G0/G2]:** a leaked client secret, signing secret, webhook secret, or cookie-signing key can often be tested offline by recomputing a captured signature. Prefer that over any live replay. Where cross-host reuse is the impact claim, prove only with owned test accounts on hosts already inside the manifest.
+8. **Canary discipline [G2]:** key-shaped material in environment files, docs, or cloud metadata may be a honeypot. Do not validate it with identity probes. Record provenance and redacted shape; if validation is essential, require planner/human sign-off under the found-secret use gate.
 
 **Evidence bar:** the telemetry payload (or Referer log on your listener) containing the live token + the pairing identity field, and the token's redemption at the legitimate endpoint — both halves, on your own accounts.
 
@@ -461,8 +479,117 @@ One missing gate means static analysis only. This applies even when a runnable P
 3. **CAPTCHA-verify endpoint trust [G2]:** find the verification endpoint/event (`captcha_verify` WS event, form submit backends). Send empty, missing, whitespace, garbage tokens — `{"success":true}` for all = no server-side check. Behind the gate, inventory what unlocks (agent access, prompt/tool-schema disclosure is itself a chain — pairs with PB-2).
 4. **SAML subject-binding [G2, G3 for forgery]:** three probes — (a) swap NameID/email inside your own valid signed assertion → SP verifies signature but not subject-to-account binding (cross-org ATO); (b) present SP-A's assertion to SP-B → missing AudienceRestriction (ZITADEL GHSA-x4c7-fpcx-w9q6); (c) parser differentials — duplicate namespace attrs, or wrap any IdP-signed XML doc around a forged assertion (PortSwigger "SAML Roulette"/"The Fragile Lock", Dec 2025). Oracle is a session minted as the victim.
 5. **Double-clickjacking on consent [G3]:** XFO blocks iframes but not popups — position a consent window's Authorize button under the victim's cursor across a scripted double-click (click 1 closes the decoy, click 2 authorizes). Oracle: screen-recorded PoC + the code redeemed.
+6. **Path-encoding auth differentials [G2]:** on a 401/403 endpoint, compare canonical access with per-character percent-encoded path segments, overlong encoding, double encoding, and normalization variants. Oracle: same credentials, same method, only encoding changes, and one variant reaches protected data. Rate-cap the matrix; do not brute-force every byte.
+7. **Entitlement persistence across transitions [G2]:** trial, role, plan, quota, and feature entitlements must be re-evaluated after downgrade, expiry, transfer, and re-upgrade. Test with owned accounts: gain a temporary privilege, transition state, then check whether the privilege still executes the protected business operation. UI unlock alone is not impact.
+8. **Deferred-state probes [G2]:** some bugs only become cleanly attributable after time passes — trial expiry, token rotation, invite revocation, billing-cycle transition. Record a scheduled re-probe intent in the exploration graph instead of repeatedly polling.
+9. **MFA edge battery [G2]:** for owned accounts only, test skipped second-step submission, OTP reuse, OTP issued for account A presented to account B, missing attempt bound within the program's rate rules, and response-manipulation resistance. Stop at the first accepted boundary violation.
 
 **FP-rule refinement:** a 200 on the ping endpoint alone proves nothing — the vulnerability is the *missing binding*, shown by victim-email data loading. Signed-but-misbound assertions need the working forged-session PoC; XSW theory without it gets rejected. Console-paste/self-scoped demos fail the `../../reporter` gate.
+
+## PB-18 — Signed client-state object deserialization
+
+**When it applies:** large or high-entropy client-side state blobs — cookies, hidden form fields, pagination cursors, signed view state, flow objects — especially when the application signs but does not encrypt them. The core defect pattern is client-visible serialized state plus sensitive server-side objects plus an unsafe deserializer or key-reuse path.
+
+**Provenance:** the Google devsite Flask session/pickle chain ($90k class), Java/.NET/PHP/Ruby deserialization research, and the trap-artifact lesson that serialized blobs must never be loaded into an attacker-influenced runtime on analyst infrastructure.
+
+### Expanded method
+
+1. **Detect without executing [G1]:** decode client state as data. Flag oversized session cookies, compressed payload prefixes, serialized-object type markers, embedded server-side object names, flow state, role/permission fields, and signatures over otherwise readable payloads. Size/entropy anomalies are leads, not findings.
+2. **Inventory the deserializer sink [G0/G1]:** use source, framework docs, dependency manifests, error strings, and object markers to classify the likely parser — Python pickle, Java serialization, .NET BinaryFormatter/ObjectStateFormatter, PHP `unserialize`, Ruby Marshal, YAML/object loaders. Never load the captured blob into that runtime locally.
+3. **Offline key-hypothesis testing [G0]:** when a leaked or low-entropy candidate secret exists, test whether it signs the captured client state by recomputing the signature offline. Prefer this over live replay; it creates zero target traffic and often proves the critical precondition.
+4. **Control-matrix validation [G2]:** isolate variables. Minimum controls: no state object, corrupted signature, valid signature in wrong flow/state, valid baseline state, and the minimal security-relevant mutation. Each control must differ in one variable only.
+5. **Non-destructive effect proof [G2/G3]:** where the program authorizes active validation, prove consequence with deterministic timing, owned-state mutation, or a harmless read-only oracle. Never use destructive commands, real-user data reads, persistence, or target-supplied exploit code.
+6. **Blast-radius analysis [G2]:** check sibling in-scope hosts for key reuse or shared session trust only with owned accounts. A signing key valid across multiple properties multiplies impact; state it precisely with hosts and evidence.
+
+**Evidence bar:** decoded structure or parser evidence, the offline signature/key-validation result where applicable, the full negative-control matrix, and verbatim request/response pairs for the minimal consequence. Suspicious serialized artifacts follow `../../injection-defense/references/trap-artifacts.md`: static analysis only.
+
+**FP-rule refinement:** a large cookie, compressed blob, or serialized object is not a vulnerability by itself. The finding requires a security-relevant mutation accepted by the server, a broken signature/binding check, or a demonstrated unsafe deserialization consequence. Scanner labels such as "pickle detected" are informational until the trust boundary is proven.
+
+**Signed-versus-verified two-question discipline:** for every signed client-state object, answer separately: (1) is it signed at all — decode and look; (2) is the signature *checked* — mutate exactly one byte/value and re-present. A validly-signed object with unverified signature collapses to plaintext tampering; a verified signature shifts the hunt to key management. Where the mutation is accepted, prove consequence with the minimal protected-object difference, and pair it with the full negative-control matrix — mutation accepted alone can be a parser artifact. A negative probe does not clear the target: absence of a bleed oracle can mean the decoder, the corruptible writer, or the serialized reader is missing, not that the boundary holds.
+
+## PB-19 — Money invariants and payment-flow integrity
+
+**Provenance:** consolidated from the AI-cage field report ($151k/6mo — money-invariant class ranked #1 by payout), the subscription-transition research (hidden-plan trial persistence), and the business-logic case battery (decimal/negative matrices, status-field trust). Reconstructed as method, not copied payloads.
+
+**When it applies:** any surface that creates, prices, authorizes, captures, refunds, or entitles value — checkout, wallet, subscription, coupon/credit, quota, invoice, payout, marketplace order. Money logic is the highest-paying business-logic class because the invariant is objective: the program cannot argue the arithmetic.
+
+**Method:**
+
+1. **Name the invariant before probing [G1].** Every money surface has at least one: refund ≤ charge; sum-of-parts == total; price is server-authoritative; a cap is enforced on the canonical number, not its string form; cancellation restores the allowance exactly once; a trial is minted at most once per identity; a negative quantity cannot become positive value. Write the invariant into the intent packet — a probe without a named invariant is noise.
+2. **String-versus-number differential [G2/G3 sandbox].** The cap or validation often runs on the raw request string while settlement parses the canonical number — or the reverse. Test representations of the same value: `100`, `100.00`, `1e2`, `100.0000001`, `+100`, leading zeros, locale separators. A value accepted by one parser path and rejected by another is a desync lead; a value accepted by both but *enforced* differently is the bug.
+3. **Rounding-direction matrix [G2/G3 sandbox].** Decimal quantities (`0.02` units), fractional currency, and per-unit versus total rounding: does the user pay the rounded-down price but receive the rounded-up good? Recharge flows that round the charge down but credit up are the same shape. Test both directions — the invariant breaks only when rounding favors the attacker consistently.
+4. **Amount-disagreement check [G3 test fixtures only].** Compare what the payment processor was told against what the order recorded: client-supplied amounts in the final confirmation, empty-body confirmations that reuse the last authorization, stale-authorization capture after the cart changed, receipt/confirmation fields echoed back as proof. Never use real payment rails; provider test fixtures and zero-value sandboxes only.
+5. **Refund/credit invariant probes [G3 sandbox].** Refund more than charged, refund twice, refund without restocking or credit reversal, cancel-then-refund versus refund-then-cancel ordering. Each is a separate invariant; test the smallest violation.
+6. **Status-field trust [G2].** Client-supplied `payment_status`, `is_paid`, `success`, `confirmed` fields in multi-step flows; response-field forgery on the final step; key deletion (absent-key defaulting). Pair with BIZ-01's state-machine battery.
+7. **Trial/entitlement minting [G2 owned accounts].** Hidden or internal plan identifiers mint fresh trials; downgrade/expiry must actually gate the business operation — wait for expiry before claiming persistence, and test the operation, not the UI badge.
+
+**Evidence bar:** the named invariant in one sentence; the exact requests before/after with account, role, and object IDs; the committed-state proof (balance, order total, fulfillment record, credit ledger) — never the intermediate 200; the control showing the same flow with correct values settles correctly. Money findings live or die on the ledger state, not the response.
+
+**FP-rule refinement:** a 200 on a payment request is not a charge; a cart total mismatch that the processor rejects downstream is not a finding; UI-visible locked/unlocked badges are neither proof nor disproof — the business operation decides. Sandbox-only arithmetic inconsistencies that never reach settlement are leads, not findings.
+
+---
+
+
+## PB-20 — Broken access control matrix method
+
+**Provenance:** field operator BAC method (argus access-control-testing). Reconstructed as method.
+
+**When it applies:** any multi-role application — the systematic complement to AUTH-01/02 probing.
+
+**Method:**
+
+1. **Build the expected-status matrix first [G1/G2]:** route × method × resource-type × role, filled from documentation, observed behavior, and framework conventions — before sending a single attack probe. The matrix is the control baseline; deviations are the findings.
+2. **Force-browse nav-hidden routes [G2]:** routes absent from the low-privilege navigation are test targets, not non-existent. Hidden-in-UI is not authorization.
+3. **Empty-body writes [G2]:** a POST/PUT/PATCH with an empty body that returns 400 (validation error) rather than 401/403 proves the route exists and is reachable past the authz layer — the validation fired, the gate did not.
+4. **Privileged-field injection [G2]:** add role/admin/permission fields the low-privilege client never renders; mass-assignment discipline per AUTH-04.
+5. **Token swap honesty [G2]:** a different valid token accessing its own resources is expected bearer behavior, not a finding — the test is always cross-object or cross-tenant.
+6. **Persistence re-GET [G2]:** after any write probe, re-read the object. A 200 on the write that does not persist is an echo, not state change. This is the echo-versus-persistence discriminator.
+7. **Baseline-403 verification [G2]:** confirm the application actually can deny — an endpoint family that never 403s anything may have no authz layer at all (changes the finding shape) or the probes never hit the real route.
+8. **Cleanup [G2]:** every created object registers in the test-object registry and is cleaned where a delete path exists; where no DELETE exists, record it — absence of deletion is itself a data-lifecycle observation.
+
+**FP-rule refinement:** echo responses, validation errors mistaken for access, same-tenant token behavior, and reads of public/reference data are not authorization failures. The matrix deviation must be a protected operation actually executing or protected data actually returning.
+
+---
+
+## PB-21 — Race conditions: transport mechanics and windows
+
+**Provenance:** field operator race-condition doctrine (last-byte sync, single-packet, DB isolation matrix). Reconstructed as method.
+
+**When it applies:** any check-then-act, limit-enforcement, one-time-use, or balance/quantity mutation — coupon redemption, voucher claim, transfer, withdrawal, vote/like limits, email-verify + privilege-change pairs, OTP use.
+
+**Method:**
+
+1. **Identify the invariant first [G1]:** what must be true at most once / at most N times? A race without a named invariant is noise.
+2. **Choose the transport [G3-lite, owned accounts]:**
+   - H1 last-byte sync: queue the full request minus its final byte on N sockets, flush together — 1-5ms jitter.
+   - H2 single-packet: small requests coalesce into one segment; server dispatch gap can be under 100µs — the strongest primitive.
+   - Gated release: queue all requests behind a gate, open once.
+   - Mark every request with a unique correlation header for log/evidence correlation.
+3. **Multi-endpoint single-packet patterns [G3-lite]:** the window often spans two endpoints — `GET /balance` + `POST /transfer`×N + `GET /balance` in one segment proves the window through the balance delta. Cross-resource pairs: coupon-apply raced against checkout price-lock; verify raced against upgrade.
+4. **Read the DB-isolation shape [G2 reasoning]:** READ COMMITTED select-then-update without row locking is the canonical double-spend; insert-if-not-exists without a unique constraint duplicates under REPEATABLE READ; advisory-lock bypass via an alternate code path defeats even SERIALIZABLE designs. The fix shape tells you which pattern to hunt.
+5. **Reproduction windows:** races reproduce best off-peak (03:00-05:00 target-local) and right after deploys; rate-limit burst windows are ≤30s against 60s sliding counters.
+
+**Evidence bar:** at least 3 of 5 attempts reproduce the duplicate success; a server-side artifact — two ledger rows, negative balance, two redemptions of one token — never just duplicate 200s; the correlation-marker evidence tying the duplicate effects to the simultaneous requests.
+
+**FP-rule refinement:** duplicate *requests* succeeding is not a duplicate *effect* — idempotent endpoints return the same success harmlessly. The ledger/state must show the invariant broken. Rate-limit-triggered failures mid-batch are target-protection signals, not exploit failures — record and slow down.
+
+## PB-22 — Request smuggling and desync primitives
+
+**Provenance:** field operator smuggling doctrine (TE.TE obfuscation set, H2 shapes, CL.0, cache-poisoning chains, proxy behavior matrix). Reconstructed as method. This is a cross-tenant hazard class: probes use canary-only content and unique keys, always.
+
+**When it applies:** any front-end/back-end pair (CDN, reverse proxy, load balancer → origin) — the desync lives in their disagreement, never in one server alone.
+
+**Method:**
+
+1. **Fingerprint the pair first [G1/G2]:** `Via`, `Server`, CDN identifiers, ALPN behavior. The proxy matrix decides which primitive applies: TE-preferred vs CL-preferred vs rejecting; whether upstream connections are pooled (pooled = other users' responses at risk = severity lever and safety constraint).
+2. **Timing-safe detection before content probes [G2]:** CL+TE conflict with a body ending in an incomplete chunk — a delayed response means the back-end waits for the chunk terminator (CL.TE likely). Obfuscation set for TE.TE: space-before-colon, duplicated TE header, tab-indented, casing mutations — map which hop accepts what.
+3. **CL.0 desync [G2]:** endpoints that respond *without reading the body* — redirects, static files, health checks. Send `Content-Length` larger than the body actually consumed; the leftover bytes prefix the next request on the pooled connection. Confirm with a canary path, never real content.
+4. **H2 downgrade shapes [G2]:** H2.CL and H2.TE — forbidden-in-H2 headers passed through on downgrade; frame-boundary versus content-length disagreement. Pseudo-header tricks from API-08b compose here.
+5. **Impact escalation — documented, not exercised [G3]:** cache-poisoning chains (smuggled request's response cached under a victim URL) are proven on a unique canary key only, then reverted; response-queue poisoning affecting other users is documentation-only, never demonstrated against real traffic.
+
+**Evidence bar:** the canary confirmation (your marker path's response arriving for the follow-up request), the pair fingerprint, the exact byte-level shape that desyncs. A single anomalous response is network noise until reproduced.
+
+**FP-rule refinement:** connection-close-per-response setups cannot desync — confirm pooling exists first. A desync that only affects your own connection is a self-harm curiosity, not a finding; the impact requires cross-request/cross-user effect or a documented path to it.
 
 ---
 
