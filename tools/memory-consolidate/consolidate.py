@@ -10,7 +10,10 @@ from pathlib import Path
 
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 NODE_RE = re.compile(r"\[([A-Z]{1,4}-\d+)\]")
-Y_RE = re.compile(r"\[Y-\d+\].*?→\s*(?:technique\s*)?\(?([A-Za-z0-9_.\-]+)\)?\s*→\s*outcome:\s*([A-Za-z\-]+)")
+# Technique names in [Y-n] records are free prose ("worker B value-order static
+# audit"), not ids — capture any non-arrow prose and slugify at ingest so the
+# ledger keys stay stable and lowercase.
+Y_RE = re.compile(r"\[Y-\d+\].*?→\s*(?:technique\s*)?\(?([^→]+?)\)?\s*→\s*outcome:\s*([A-Za-z\-]+)")
 SPENT_RE = re.compile(r"intents spent:\s*(\d+)")
 CTX_RE = re.compile(r"\bctx:\s*([A-Za-z0-9_.\-]+)")
 FAIL_RE = re.compile(r"\bfailure:\s*([a-z_]+)")
@@ -52,6 +55,18 @@ def lesson_files(root):
     tdir = mem / "targets"
     if tdir.is_dir():
         files += sorted(tdir.glob("*/lessons.md"))
+    return files
+
+
+def yield_files(root):
+    """[Y-n] records live in exploration graphs (live + archived), not lessons.
+    Fed only to yield_table — merge/contradictions stay lesson-scoped."""
+    mem = Path(root) / "memory"
+    files = []
+    tdir = mem / "targets"
+    if tdir.is_dir():
+        files += sorted(tdir.glob("*/exploration-graph.md"))
+        files += sorted(tdir.glob("*/graph-archive/*.md"))
     return files
 
 
@@ -159,8 +174,10 @@ def yield_table(files, today):
             m = Y_RE.search(ln)
             if not m:
                 continue
+            tech = re.sub(r"[^a-z0-9]+", "-", m.group(1).strip().strip("()").lower())
+            tech = tech.strip("-")[:48] or "unnamed"
             cm = CTX_RE.search(ln)
-            key = (m.group(1), cm.group(1) if cm else "general")
+            key = (tech, cm.group(1) if cm else "general")
             rec = agg.setdefault(key, {"records": 0, "spent": 0, "h": 0.0, "m": 0.0})
             rec["records"] += 1
             outcome = m.group(2)
@@ -285,7 +302,7 @@ def main():
             report["merged"][str(p)] = struck
             report["writes"][str(p)] = write_if_changed(p, new_text, args.dry_run)
 
-    agg = yield_table(files, date.today())
+    agg = yield_table(yield_files(args.root), date.today())
     rows = score_rows(agg)
     ypath = mem / "lessons" / "technique-yield.md"
     old = ypath.read_text() if ypath.is_file() else None
