@@ -87,6 +87,7 @@ harness: `docs/install-matrix.md`.
 | `trap-scan` | Static trap-artifact detector for bait files/configs; never executes artifacts |
 | `scope-audit` | Extracts hosts from evidence/PoC captures and diffs them against the manifest |
 | `issue-agent` | Human-approved issue intake, deterministic verification, and draft-PR body scanning primitives |
+| `search-queries` | Offline `awesome-search-queries` adapter for fingerprint-to-passive-query lookup |
 
 ## Hard rules
 

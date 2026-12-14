@@ -54,6 +54,9 @@ jobs:
       - name: scope audit regression tests
         run: python3 tools/scope-audit/test_scope_audit.py
 
+      - name: search query adapter regression tests
+        run: python3 tools/search-queries/test_search_queries.py
+
       - name: node CLI syntax
         run: node --check bin/tokens-to-dollars.js
 
