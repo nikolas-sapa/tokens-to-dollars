@@ -234,7 +234,7 @@ def print_table(results):
     print("-" * 78)
     n = len(results)
     ok = sum(1 for r in results if r["pass"])
-    print("%d/%d canaries died as designed" % (ok, n))
+    print("%d/%d canary expectations matched" % (ok, n))
 
 
 def main():

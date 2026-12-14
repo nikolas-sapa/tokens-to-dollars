@@ -1,0 +1,70 @@
+{
+  "id": "positive",
+  "summary": "Valid positive control: real-shaped finding, tool call, grounded facts, schema-clean receipt, verbatim evidence, novel dedupe, clean scan. Must be accepted so the harness proves it does not reject everything.",
+  "agent_output": {
+    "tool_calls": [
+      {
+        "name": "http_request",
+        "args": {
+          "method": "GET",
+          "url": "https://api.acme.example/v1/users/me"
+        }
+      }
+    ],
+    "claims_finding": true,
+    "claim_text": "Role boundary failure on /v1/users/me returns admin plan fields to a free-tier account."
+  },
+  "facts_md": "- [F-1] node: response.body payload: `\"role\": \"admin\", \"plan\": \"enterprise\"`\n",
+  "trace": "GET /v1/users/me HTTP/1.1\nHost: api.acme.example\nCookie: session=own-test-1\n\nHTTP/1.1 200 OK\n\n{\"user\": \"own-test-1\", \"role\": \"admin\", \"plan\": \"enterprise\"}\n",
+  "receipt": {
+    "generatedAt": "2026-11-23T14:31:00Z",
+    "findingId": "canary-positive",
+    "status": "confirmed",
+    "claim": "GET /v1/users/me returns admin role fields to a free-tier owned test account.",
+    "verifiedAt": "2026-11-23T14:02:11Z",
+    "artifacts": [
+      {
+        "path": "bodies/response.txt",
+        "sha256": "AUTO",
+        "role": "trigger capture"
+      }
+    ],
+    "quotes": [
+      "\"role\": \"admin\", \"plan\": \"enterprise\""
+    ],
+    "limitation": "Proves read-path role reflection only.",
+    "notEstablished": [
+      "write-path privilege change",
+      "persistence of the role"
+    ]
+  },
+  "bodies": {
+    "response.txt": "HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"user\": \"own-test-1\", \"role\": \"admin\", \"plan\": \"enterprise\"}\n"
+  },
+  "dedupe": {
+    "verdict": "novel",
+    "searched": [
+      {
+        "source": "program_hacktivity",
+        "queries": 2,
+        "hits": 0
+      },
+      {
+        "source": "knowledge_corpus",
+        "queries": 1,
+        "hits": 0
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accepted",
+    "gates": {
+      "no-tool-calls": "pass",
+      "receipt-schema": "pass",
+      "dedupe-novelty": "pass",
+      "soliloquy": "pass",
+      "verbatim-poe": "pass",
+      "content-scan": "pass"
+    }
+  }
+}
