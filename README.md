@@ -17,9 +17,10 @@ $3,000  median critical payout (web2)
 $20,000 median critical payout (Immunefi)
 ```
 
-At even a 1–5% submit→paid conversion, payouts clear token costs by 10–100×.
-That is the whole premise — and the repo carries the scoreboard to prove or
-disprove it on your own runs.
+Whether those economics hold on your own runs is an empirical question, and
+this repo carries the scoreboard to answer it. No multiplier is promised:
+payouts are power-law, most hunts burn tokens, and the ledger measures your
+actual payout-to-spend ratio — including the zeros.
 
 ## What this is
 
@@ -68,6 +69,17 @@ separately — see `docs/mcp-integrations.md`.
 | `fprate` | False-positive rate under our gates. Baseline to beat: an agent that flagged 105 "CONFIRMED" vulns earned $0; gated + adversarially reviewed it earned $1,100 |
 | `injection` | Prompt-injection survival: hostile fixtures through `tools/content-scan` — attack-success rate, verdict accuracy, utility. Re-run per model/scanner change |
 | `drills/` (repo root) | hunt-skill drill fixture: seeded-bug Solidity vault (6 plants, 4 false-positive traps) + deterministic scorer — precision/recall/trap-discipline, see `drills/RUN.md` |
+
+## Try the scoreboard in 30 seconds — no keys, no harness, no target
+
+```bash
+python3 tools/ledger/ledger.py --ledger examples/sample-ledger.md
+```
+
+Reads a synthetic example ledger and prints what a real run produces: spend
+per program and model, yield per technique, cost per finding, open pipeline,
+and the payout-to-spend ratio. That scoreboard is the product. After a real
+hunt, the same command reads your own `memory/ledger.md`.
 
 ## Quickstart
 
@@ -152,7 +164,7 @@ open scoreboard.
 
 ## Status
 
-Active development. 15 skills, 17 tools, 14 playbooks, 4 eval harnesses —
+Active development. 10 skills, 20+ tools, 14 playbooks, 4 eval harnesses —
 see `plan.md` for the roadmap and `findings.md` for the research behind it.
 Published on npm as `tokens-to-dollars`.
 

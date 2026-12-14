@@ -20,6 +20,9 @@ jobs:
       - name: engagement-guard — no engagement intel in tracked files
         run: python3 tools/engagement-guard/guard.py
 
+      - name: ledger regression tests
+        run: python3 tools/ledger/test_ledger.py
+
       - name: ledger parses a sample ledger
         run: |
           cat > /tmp/sample.md <<'EOF'

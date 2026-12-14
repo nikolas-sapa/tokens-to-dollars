@@ -20,6 +20,7 @@ def is_sep(row):
 
 def parse_ledger(path):
     intents, payouts = [], []
+    skipped = 0
     kind = hdr = None
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         s = line.strip()
@@ -38,7 +39,9 @@ def parse_ledger(path):
             continue
         if hdr and len(row) == len(hdr):
             (intents if kind == "intent" else payouts).append(dict(zip(hdr, row)))
-    return intents, payouts
+        elif hdr:
+            skipped += 1
+    return intents, payouts, skipped
 
 
 def money(s):
@@ -82,7 +85,7 @@ def main():
 
     if not Path(args.ledger).is_file():
         sys.exit("error: ledger not found: %s" % args.ledger)
-    intents, payouts = parse_ledger(args.ledger)
+    intents, payouts, skipped_rows = parse_ledger(args.ledger)
     if args.program:
         pl = args.program.lower()
         intents = [r for r in intents if (r.get("program") or "").lower() == pl]
@@ -95,19 +98,26 @@ def main():
     spend_tech = defaultdict(float)
     oc_prog = defaultdict(lambda: defaultdict(int))
     oc_tech = defaultdict(lambda: defaultdict(int))
+    n_unknown = 0
+    unknown_prog = defaultdict(int)
     for r in intents:
         amt, est = money(r.get("est-$"))
-        amt = amt or 0.0
-        total_spend += amt
-        n_est += 1 if est else 0
         p = r.get("program") or "?"
         o = (r.get("outcome") or "?").strip()
         t = r.get("worker") or "?"
+        oc_prog[p][o] += 1
+        oc_tech[t][o] += 1
+        if amt is None:
+            # unknown cost is not zero cost: count the intent's outcome but
+            # exclude it from spend totals, which become a lower bound
+            n_unknown += 1
+            unknown_prog[p] += 1
+            continue
+        total_spend += amt
+        n_est += 1 if est else 0
         spend_prog[p] += amt
         spend_model[r.get("model") or "?"] += amt
         spend_tech[t] += amt
-        oc_prog[p][o] += 1
-        oc_tech[t][o] += 1
 
     paid_prog = defaultdict(float)
     latest, amounts = {}, {}
@@ -135,25 +145,36 @@ def main():
 
     cpf = {p: (spend_prog[p] / oc_prog[p]["finding"] if oc_prog[p]["finding"] else None)
            for p in spend_prog}
-    ev_prog = {p: (paid_prog[p] / spend_prog[p] if spend_prog[p] else None)
+    ev_prog = {p: (paid_prog[p] / spend_prog[p] if spend_prog[p] and not unknown_prog.get(p) else None)
                for p in set(list(spend_prog) + list(paid_prog))}
-    ev_total = total_paid / total_spend if total_spend else None
+    # payout/spend is meaningless when part of the denominator is unknown —
+    # withhold rather than print a confidently wrong ratio
+    ev_total = (total_paid / total_spend) if (total_spend and not n_unknown) else None
     flags = [{"program": p, "spend_usd": spend_prog[p],
               "warning": "%s spend with 0 findings (ceiling %s)" % (usd(spend_prog[p]), usd(args.ceiling))}
              for p in sorted(spend_prog)
              if spend_prog[p] > args.ceiling and not oc_prog[p]["finding"]]
+    if n_unknown:
+        flags.append({"program": "-", "spend_usd": None,
+                      "warning": "%d intent rows have unknown/malformed cost — spend totals are lower bounds, EV withheld" % n_unknown})
+    if skipped_rows:
+        flags.append({"program": "-", "spend_usd": None,
+                      "warning": "%d table rows skipped (wrong column count) — inspect the ledger" % skipped_rows})
 
     if args.json:
         print(json.dumps({
             "ledger": args.ledger, "program": args.program, "ceiling_usd": args.ceiling,
             "spend": {"total_usd": round(total_spend, 2), "intents": len(intents),
-                      "estimated_rows": n_est,
+                      "estimated_rows": n_est, "unknown_cost_rows": n_unknown,
+                      "skipped_rows": skipped_rows,
+                      "lower_bound": bool(n_unknown or skipped_rows),
                       "per_program": dict(spend_prog), "per_model": dict(spend_model)},
             "yield": {"per_program": {p: dict(oc_prog[p]) for p in oc_prog},
                       "per_technique": {t: dict(oc_tech[t]) for t in oc_tech}},
             "cost_per_finding_usd": {p: (round(v, 2) if v is not None else None)
                                      for p, v in cpf.items()},
             "ev": {"total": (round(ev_total, 4) if ev_total is not None else None),
+                   "reliable": not n_unknown,
                    "payout_usd": round(total_paid, 2),
                    "per_program": {p: (round(v, 4) if v is not None else None)
                                    for p, v in ev_prog.items()}},
@@ -163,7 +184,10 @@ def main():
 
     out = ["ledger: %s%s" % (args.ledger, "  (program: %s)" % args.program if args.program else "")]
     out += ["", "== spend ==",
-            "total %s across %d intents (%d estimated)" % (usd(total_spend), len(intents), n_est)]
+            "total %s across %d intents (%d estimated%s)%s" % (
+                usd(total_spend), len(intents), n_est,
+                ", %d unknown-cost" % n_unknown if n_unknown else "",
+                "  — LOWER BOUND" if n_unknown or skipped_rows else "")]
     out += fmt_table(["program", "spend", "paid"],
                      [[p, usd(spend_prog[p]), usd(paid_prog[p])] for p in sorted(spend_prog)] or [["-", "-", "-"]])
     out += [""] + fmt_table(["model", "spend"],
@@ -181,7 +205,9 @@ def main():
                       for p in sorted(spend_prog)] or [["-", "-"]])
     out += ["", "== EV (payout / spend) ==",
             "total: %s" % ("%.2f  (%s paid / %s spent)" % (ev_total, usd(total_paid), usd(total_spend))
-                           if ev_total is not None else "n/a (no spend recorded)")]
+                           if ev_total is not None else
+                           "n/a (%d intents have unknown/malformed cost — ratio withheld)" % n_unknown
+                           if n_unknown else "n/a (no spend recorded)")]
     out += fmt_table(["program", "EV"],
                      [[p, "%.2f" % v if v is not None else "n/a"] for p, v in sorted(ev_prog.items())]
                      or [["-", "-"]])
