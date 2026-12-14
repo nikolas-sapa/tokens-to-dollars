@@ -83,11 +83,11 @@ Determine whether unverified accounts receive capabilities requiring verified id
 
 **ID-02 | G2 — Password reset and account recovery**
 
-Evaluate reset token ownership, expiration, reuse, revocation, and identity binding using owned accounts.
+Evaluate reset token ownership, expiration, reuse, revocation, and identity binding using owned accounts. Include token leakage through response bodies, third-party referrers, email-parameter confusion, host-header poisoning in controlled environments, reset-link revocation after use/password change, and recovery-flow user enumeration. Proof requires a valid token boundary violation or committed account-control change, not merely different messages.
 
 **ID-03 | G2 — MFA enforcement**
 
-Verify that protected test-account authentication and recovery paths enforce required factors.
+Verify that protected test-account authentication and recovery paths enforce required factors. For owned accounts, test skipped second-step submission, response/status manipulation resistance, direct post-login endpoint access, OTP reuse, cross-account OTP substitution, unused-token invalidation, attempt bounds within policy, method/verb differences, and trusted-header or referrer-check dependence. A client-side success response alone is not proof; the protected session or operation must actually be granted.
 
 **ID-04 | G2 — MFA enrollment and backup codes**
 
@@ -183,7 +183,7 @@ Verify that revoked roles lose protected capabilities according to documented be
 
 **AUTH-12 | G2 — Object identifier normalization**
 
-Evaluate authorization consistency across supported identifier representations in an approved environment.
+Evaluate authorization consistency across supported identifier representations in an approved environment. Compare canonical identifiers with case changes, whitespace/control suffixes, path punctuation, trailing delimiters, encoded and double-encoded characters, Unicode lookalikes where relevant, numeric/base representations, and malformed or duplicate object keys. Authorization decisions must be compared pairwise against a canonical control; a 200/403 difference without protected-object access is only a lead.
 
 ---
 
@@ -199,11 +199,11 @@ Compare official schema documentation with observed normal API behavior.
 
 **API-03 | G2 — HTTP method authorization**
 
-Verify permitted methods and authorization enforcement on harmless test operations.
+Verify permitted methods and authorization enforcement on harmless test operations. Compare GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS and documented custom verbs only where safe, plus framework method-override headers/parameters and protocol-version differences such as HTTP/1.0 versus HTTP/1.1. A method anomaly proves a bug only when the operation or protected data is actually reached; authentication-style differences alone are leads.
 
 **API-04 | G2 — Content types and parsers**
 
-Assess validation consistency across supported request formats.
+Assess validation consistency across supported request formats. Include duplicate-parameter handling (first, last, all, array/object coercion), repeated keys across query/body/path, conflicting content types, and parser-specific normalization. Record which parser layer made the security decision; inconsistent parsing is a hypothesis until authorization or business state changes.
 
 **API-05 | G2 — GraphQL resolver authorization**
 
@@ -247,7 +247,7 @@ Review whether browser origins can read protected cross-origin content beyond in
 
 **API-15 | G3 — API rate limits and resource budgets**
 
-Review quotas and resource controls without generating production load or charges.
+Review quotas and resource controls without generating production load or charges. Include bounded OTP/reset attempt limits, header/parameter identity confusion, user-agent/cookie dependence, random-parameter cache/key effects, large-entity handling, oversized-cookie handling, and image/document decompression limits through configuration review or inert samples. Never run SYN floods, slowloris-style holds, pixel floods, or production load tests unless explicitly authorized in a controlled environment.
 
 **API-16 | G1 — API version lifecycle**
 
@@ -323,7 +323,7 @@ Restrict investigation to specifically approved specialist environments.
 
 **WEB-13 | G2 — Header injection and response splitting**
 
-Assess improper header construction using harmless values where permitted.
+Assess improper header construction using harmless values where permitted. Classify impact precisely: response-header injection, cookie fixation, reflected content injection, cache-key confusion, or response splitting. Encoded newline/filter-bypass variants are probes, not proof; proof requires the injected header/content to be emitted in a security-relevant position or a controlled browser/cache consequence.
 
 **WEB-14 | G3 — XML entity handling**
 
@@ -339,7 +339,7 @@ Assess intended destination restrictions using a permitted controlled public end
 
 **WEB-17 | G3 — Cache poisoning and cache-key separation**
 
-Investigate shared cache integrity only through isolated authorized test cases.
+Investigate shared cache integrity only through isolated authorized test cases. Include path-extension/cache-deception shapes where a CDN keys by static-looking suffix while the origin returns an authenticated page, delimiter/traversal normalization differences, cookie-key omissions, and logged-out retrieval of victim-only markers. The marker must be victim-only and the same cache key must serve it across identities; a cached public 200 is not deception.
 
 **WEB-18 | G1 — Source maps and public secrets**
 
@@ -431,7 +431,7 @@ Evaluate configuration consistency through authorized observations and owner-sup
 
 **INFRA-06 | G1 — Administrative consoles and diagnostics**
 
-Identify exposed interfaces without attempting default-credential authentication.
+Identify exposed interfaces without attempting default-credential authentication. For fingerprinted stacks, include technology-specific diagnostics such as IIS `trace.axd`, exposed `web.config`-style configuration handlers, CMS admin/xmlrpc endpoints, backup/config artifacts, and plugin/theme/version indicators. Presence is inventory, not impact; prove sensitive data exposure, unsafe state change, or authentication boundary failure before drafting.
 
 **INFRA-07 | G3 — Network service exposure**
 
