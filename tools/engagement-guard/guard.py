@@ -24,7 +24,8 @@ import sys
 # Handles that collide with ordinary English need stronger evidence:
 # capitalized usage or path-shaped context. Exact handle matches that are
 # rare strings (walletconnect, hastra) flag case-insensitively anywhere.
-COMMON_WORDS = {"across", "global", "metric", "origin", "sky", "jackal"}
+COMMON_WORDS = {"across", "global", "metric", "origin", "sky", "jackal",
+                "safe", "range", "notion", "clerk", "proton"}
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

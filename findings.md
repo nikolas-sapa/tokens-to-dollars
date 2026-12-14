@@ -252,7 +252,7 @@ Notable intel (findings only):
 
 **Session-broker** (Thacker/XBOW/Strix): vault holds creds+TOTP seeds, broker holds live tokens + re-auth, injection proxy stamps auth at egress — workers NEVER see secrets (the 80%-token-waste fix). Build as session-broker tool.
 
-**PB-2 AI-target**: Google tiers $20k rogue/$15k exfil, MS Copilot $250-30k (0-click x-user exfil=Critical), OpenAI ≤$172k (1-click ATO $51,577), 0DIN $5-15k execute. Primitives: canary+OAST exfil proof, CSP laundering (blob.core/teams/googleusercontent), ref-style markdown bypass, invisible-text channels, memory pollution. FP rules: self-injection, prompt-leak-only, hallucination-no-effect, sandbox-intended-exec, victim-config, MS "no security impact".
+**PB-2 AI-target**: Google tiers $20k rogue/$15k exfil, MS Copilot $250-30k (0-click x-user exfil=Critical), major AI-program ≤$172k (1-click ATO $51,577), 0DIN $5-15k execute. Primitives: canary+OAST exfil proof, CSP laundering (blob.core/teams/googleusercontent), ref-style markdown bypass, invisible-text channels, memory pollution. FP rules: self-injection, prompt-leak-only, hallucination-no-effect, sandbox-intended-exec, victim-config, MS "no security impact".
 
 **PB-12 IDOR**: second-identifier swap (path validated, body/header trusted), GID base64 decode+increment, cross-tenant headers (X-User-Id/X-Account-Id/X-Forwarded-User), alias-batch 200 objs/req, GraphQL nested re-check bypass. Kill-list: CDN cache 200, public-by-design, self-IDOR, 404-masking, empty-soft-fail, seq-ID-public-only. UUID IDOR = valid if obtainable. Response table: 200+B data=IDOR, 200+A=hunt 2nd param, 403=enforced, 404=masked?, 200-empty=soft-fail.
 
