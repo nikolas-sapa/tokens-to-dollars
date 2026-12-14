@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 # Per tool: json = flag that makes it emit JSON/JSONL on stdout,
 # rate = flag enforcing a req/sec cap, rate_ms = flag enforcing a
@@ -761,6 +762,89 @@ def ident_ok(exe, marker):
     return False
 
 
+def pacing_path(prog):
+    return os.path.join(ROOT, "memory", "targets", prog, "pacing.json")
+
+
+def pacing_read(prog):
+    """Per-program adaptive pacing state. AIMD with trip memory: rates
+    only ever decrease on target-denial evidence and recover slowly on
+    clean runs — the target's signals, never the framework's, drive it."""
+    path = pacing_path(prog)
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def pacing_write(prog, state):
+    path = pacing_path(prog)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+    with os.fdopen(fd, "w") as f:
+        json.dump(state, f, indent=2, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def pacing_effective_rate(prog, tool, cap):
+    """Effective rate = min(configured cap, AIMD state). State starts at
+    cap; a trip halves it (floor 1); clean runs additively recover +1 per
+    run, never above cap."""
+    if not prog or cap is None:
+        return cap, None
+    state = pacing_read(prog)
+    entry = state.get(tool) or {}
+    cur = entry.get("rate")
+    if cur is None:
+        return cap, state
+    eff = max(1, min(cap, cur))
+    if eff < cap:
+        warn("adaptive pacing: %s rate clamped to %d rps (cap %d) after %d trip(s)"
+             % (tool, eff, cap, entry.get("trips", 0)))
+    return eff, state
+
+
+def pacing_update(prog, tool, cap, state, tripped):
+    if not prog or state is None or cap is None:
+        return
+    entry = state.get(tool) or {"rate": cap, "trips": 0, "clean_runs": 0}
+    if tripped:
+        entry["rate"] = max(1, entry.get("rate", cap) // 2)
+        entry["trips"] = entry.get("trips", 0) + 1
+        entry["clean_runs"] = 0
+        entry["last_trip"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    else:
+        entry["clean_runs"] = entry.get("clean_runs", 0) + 1
+        entry["rate"] = min(cap, entry.get("rate", cap) + 1)
+    state[tool] = entry
+    try:
+        pacing_write(prog, state)
+    except OSError:
+        pass  # pacing is advisory state; a write failure must never break the run
+
+
+# Tools accepting arbitrary headers: inject a contact/identity UA so
+# program owners can reach us and our traffic is honestly labeled. Never
+# overrides a user-supplied User-Agent.
+HEADER_CAPABLE = {"httpx": "-H", "nuclei": "-H", "ffuf": "-H", "katana": "-H"}
+T2D_UA = "tokens-to-dollars-research/1.0 (authorized-scope; contact in roe-manifest)"
+
+
+def inject_identity_headers(final, tool, tool_args, prog):
+    flag = HEADER_CAPABLE.get(tool)
+    if not flag:
+        return final
+    if any("user-agent" in a.lower() for a in tool_args):
+        return final
+    ua = T2D_UA
+    if prog:
+        ua = "tokens-to-dollars-research/1.0 (program=%s; authorized-scope)" % prog
+    return final + [flag, "User-Agent: " + ua]
+
+
 def main(argv):
     if "--" in argv:
         # the LAST -- is the tool/wrapper split: a -- inside tool args must
@@ -814,6 +898,21 @@ def main(argv):
         sys.stderr.write(NO_MANIFEST % tool)
         if not wa.allow_unmanifested:
             return 2
+        # Strict override discipline: an unmanifested run is never quiet.
+        # It is rate-forced, budget-capped, and audit-logged — the loud
+        # override leaves a machine-observed record every time.
+        try:
+            audit_dir = os.path.join(ROOT, "memory", "audit")
+            os.makedirs(audit_dir, exist_ok=True)
+            with open(os.path.join(audit_dir, "unmanifested.jsonl"), "a") as f:
+                f.write(json.dumps({
+                    "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "tool": tool, "override": "allow-unmanifested",
+                    "provenance": "machine-observed",
+                    "args_shape": [a[:2] + "…" if len(a) > 2 else a for a in tool_args],
+                }, sort_keys=True) + "\n")
+        except OSError:
+            pass
 
     session_prog = session_slot = None
     if manifest and manifest.get("session"):
@@ -895,6 +994,15 @@ def main(argv):
     rate = wa.rate or (manifest or {}).get("rps_cap")
     if manifest and rate is None:
         rate = 1  # unstated/null rps_cap -> default-safe <=1 rps
+    if manifest is None:
+        # unmanifested override: no program RoE exists, so the only honest
+        # ceiling is the most conservative one — regardless of --rate
+        rate = 1
+        if wa.budget is None:
+            wa.budget = 1
+    pacing_state = None
+    if rate:
+        rate, pacing_state = pacing_effective_rate(mprog, tool, rate)
     if rate:
         if tdef.get("rate") and not any(a.split("=")[0] == tdef["rate"] for a in tool_args):
             final += [tdef["rate"], str(rate)]
@@ -935,6 +1043,8 @@ def main(argv):
         fd, ofile = tempfile.mkstemp(prefix="wrap-%s-" % tool, suffix=".json")
         os.close(fd)
         final += [ospec["flag"], ofile] + list(ospec.get("args") or [])
+
+    final = inject_identity_headers(final, tool, tool_args, mprog)
 
     tmp = None
     try:
@@ -979,6 +1089,7 @@ def main(argv):
                 proc.wait(timeout=2)
             if err_thread:
                 err_thread.join(timeout=2)
+            pacing_update(mprog, tool, rate, pacing_state, tripped=True)
             return die(3, denied_halt + "; intent halted")
         rc = proc.wait()
         if err_thread:
@@ -998,6 +1109,10 @@ def main(argv):
             for rec in emit_outfile(tool, ofile, scrub):
                 print(json.dumps({"tool": tool, "record": rec},
                                  sort_keys=True))
+        if denied_count > 0:
+            pacing_update(mprog, tool, rate, pacing_state, tripped=True)
+        elif rc == 0:
+            pacing_update(mprog, tool, rate, pacing_state, tripped=False)
         return rc
     except BrokenPipeError:
         return proc.wait()

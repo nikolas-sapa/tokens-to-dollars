@@ -18,6 +18,10 @@ CHECKS = [
     ["python3", "tools/test-objects/test_registry.py"],
     ["python3", "tools/engagement/test_engagement.py"],
     ["python3", "tools/pre-report-gate/test_gate.py"],
+    ["python3", "tools/oracles/test_oracle.py"],
+    ["python3", "tools/scope-import/test_importer.py"],
+    ["python3", "tools/egress-proxy/test_proxy.py"],
+    ["python3", "tools/wrap/test_pacing.py"],
     ["node", "--check", "bin/tokens-to-dollars.js"],
 ]
 

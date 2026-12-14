@@ -79,7 +79,7 @@ A catalogue entry is a testing hypothesis, not proof of a vulnerability.
 
 **ID-01 | G2 — Registration and identity verification**
 
-Determine whether unverified accounts receive capabilities requiring verified identity. Include registration overwrite: re-registering an existing username/email must never merge, overwrite, or reset the existing account. Check OTP/captcha recipient binding — a code issued to one phone/email must not validate a different one.
+Determine whether unverified accounts receive capabilities requiring verified identity. Include registration overwrite: re-registering an existing username/email must never merge, overwrite, or reset the existing account. Check OTP/captcha recipient binding — a code issued to one phone/email must not validate a different one. Grep every code-request response for the code itself (`randm`, `verify_code`, `sms_code`, `code` keys) — an OTP echoed in-band invalidates the channel entirely.
 
 **ID-02 | G2 — Password reset and account recovery**
 
@@ -147,7 +147,7 @@ Compare actual execution permission between legitimate test roles.
 
 **AUTH-03 | G2 — Object-property read authorization**
 
-Verify that protected object fields are omitted from unauthorized test-role responses. Include masked-field cross-endpoint reconstruction: different endpoints, exports, or API versions often mask the same field differently (phone shown as `+1****321` in one place, `415*****` in another) — combine positions across responses to reconstruct the full value. Proof requires reassembling more digits/characters than any single response discloses, using owned accounts' data.
+Verify that protected object fields are omitted from unauthorized test-role responses. Include masked-field cross-endpoint reconstruction (automate: collect the same object's masked fields from every endpoint that returns them; any two endpoints disagreeing on mask position reconstruct digits): different endpoints, exports, or API versions often mask the same field differently (phone shown as `+1****321` in one place, `415*****` in another) — combine positions across responses to reconstruct the full value. Proof requires reassembling more digits/characters than any single response discloses, using owned accounts' data.
 
 **AUTH-04 | G2 — Mass assignment and write authorization**
 
@@ -220,6 +220,10 @@ Verify event isolation using researcher-owned tenants and synthetic events.
 **API-08 | G2 — WebSocket security**
 
 Evaluate authorization at handshake and message level, including session changes. Include cross-site WebSocket hijacking: if the handshake relies on cookies and the Origin header is not validated server-side, a victim's browser can open the socket from an attacker page — test with a researcher-owned page against owned accounts. Check for authentication tokens in the WebSocket URL itself (leaks into logs, referrers, browser history) and for message-level re-authorization when the underlying session or role changes mid-connection.
+
+**API-08b | G2/G3 — HTTP/2 downgrade and pseudo-header attacks**
+
+Where the edge speaks H2 and the backend downgrades to H1: `:path` discrepancy (`/public/../admin/x` — proxy pattern-matches the un-normalized path, backend normalizes), duplicate pseudo-headers (which side takes first vs last), `:authority` versus `Host` splits (proxy routes one vhost, backend serves another), `:scheme` trust flips (backend treating `http` as internal), and CRLF-in-H2-header-values surviving the downgrade as real injected headers. h2c upgrade acceptance (`101 Switching Protocols`) turns the connection into a blind tunnel past proxy ACLs — test only with owned endpoints and document reach, never pivot.
 
 **API-09 | G2 — gRPC metadata and streaming authorization**
 

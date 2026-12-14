@@ -66,6 +66,18 @@ jobs:
       - name: pre-report gate tests
         run: python3 tools/pre-report-gate/test_gate.py
 
+      - name: oracle registry tests
+        run: python3 tools/oracles/test_oracle.py
+
+      - name: scope importer tests
+        run: python3 tools/scope-import/test_importer.py
+
+      - name: egress proxy tests
+        run: python3 tools/egress-proxy/test_proxy.py
+
+      - name: adaptive pacing tests
+        run: python3 tools/wrap/test_pacing.py
+
       - name: node CLI syntax
         run: node --check bin/tokens-to-dollars.js
 

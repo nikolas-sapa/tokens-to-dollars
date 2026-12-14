@@ -551,6 +551,48 @@ Once the stack is fingerprinted, these read-only endpoints carry the proof value
 
 ---
 
+## PB-21 — Race conditions: transport mechanics and windows
+
+**Provenance:** field operator race-condition doctrine (last-byte sync, single-packet, DB isolation matrix). Reconstructed as method.
+
+**When it applies:** any check-then-act, limit-enforcement, one-time-use, or balance/quantity mutation — coupon redemption, voucher claim, transfer, withdrawal, vote/like limits, email-verify + privilege-change pairs, OTP use.
+
+**Method:**
+
+1. **Identify the invariant first [G1]:** what must be true at most once / at most N times? A race without a named invariant is noise.
+2. **Choose the transport [G3-lite, owned accounts]:**
+   - H1 last-byte sync: queue the full request minus its final byte on N sockets, flush together — 1-5ms jitter.
+   - H2 single-packet: small requests coalesce into one segment; server dispatch gap can be under 100µs — the strongest primitive.
+   - Gated release: queue all requests behind a gate, open once.
+   - Mark every request with a unique correlation header for log/evidence correlation.
+3. **Multi-endpoint single-packet patterns [G3-lite]:** the window often spans two endpoints — `GET /balance` + `POST /transfer`×N + `GET /balance` in one segment proves the window through the balance delta. Cross-resource pairs: coupon-apply raced against checkout price-lock; verify raced against upgrade.
+4. **Read the DB-isolation shape [G2 reasoning]:** READ COMMITTED select-then-update without row locking is the canonical double-spend; insert-if-not-exists without a unique constraint duplicates under REPEATABLE READ; advisory-lock bypass via an alternate code path defeats even SERIALIZABLE designs. The fix shape tells you which pattern to hunt.
+5. **Reproduction windows:** races reproduce best off-peak (03:00-05:00 target-local) and right after deploys; rate-limit burst windows are ≤30s against 60s sliding counters.
+
+**Evidence bar:** at least 3 of 5 attempts reproduce the duplicate success; a server-side artifact — two ledger rows, negative balance, two redemptions of one token — never just duplicate 200s; the correlation-marker evidence tying the duplicate effects to the simultaneous requests.
+
+**FP-rule refinement:** duplicate *requests* succeeding is not a duplicate *effect* — idempotent endpoints return the same success harmlessly. The ledger/state must show the invariant broken. Rate-limit-triggered failures mid-batch are target-protection signals, not exploit failures — record and slow down.
+
+## PB-22 — Request smuggling and desync primitives
+
+**Provenance:** field operator smuggling doctrine (TE.TE obfuscation set, H2 shapes, CL.0, cache-poisoning chains, proxy behavior matrix). Reconstructed as method. This is a cross-tenant hazard class: probes use canary-only content and unique keys, always.
+
+**When it applies:** any front-end/back-end pair (CDN, reverse proxy, load balancer → origin) — the desync lives in their disagreement, never in one server alone.
+
+**Method:**
+
+1. **Fingerprint the pair first [G1/G2]:** `Via`, `Server`, CDN identifiers, ALPN behavior. The proxy matrix decides which primitive applies: TE-preferred vs CL-preferred vs rejecting; whether upstream connections are pooled (pooled = other users' responses at risk = severity lever and safety constraint).
+2. **Timing-safe detection before content probes [G2]:** CL+TE conflict with a body ending in an incomplete chunk — a delayed response means the back-end waits for the chunk terminator (CL.TE likely). Obfuscation set for TE.TE: space-before-colon, duplicated TE header, tab-indented, casing mutations — map which hop accepts what.
+3. **CL.0 desync [G2]:** endpoints that respond *without reading the body* — redirects, static files, health checks. Send `Content-Length` larger than the body actually consumed; the leftover bytes prefix the next request on the pooled connection. Confirm with a canary path, never real content.
+4. **H2 downgrade shapes [G2]:** H2.CL and H2.TE — forbidden-in-H2 headers passed through on downgrade; frame-boundary versus content-length disagreement. Pseudo-header tricks from API-08b compose here.
+5. **Impact escalation — documented, not exercised [G3]:** cache-poisoning chains (smuggled request's response cached under a victim URL) are proven on a unique canary key only, then reverted; response-queue poisoning affecting other users is documentation-only, never demonstrated against real traffic.
+
+**Evidence bar:** the canary confirmation (your marker path's response arriving for the follow-up request), the pair fingerprint, the exact byte-level shape that desyncs. A single anomalous response is network noise until reproduced.
+
+**FP-rule refinement:** connection-close-per-response setups cannot desync — confirm pooling exists first. A desync that only affects your own connection is a self-harm curiosity, not a finding; the impact requires cross-request/cross-user effect or a documented path to it.
+
+---
+
 # PART 2 — REPORT-QUALITY TRIAGE & PROGRAM-SCOPE DETAIL
 
 Owner-audit reporting (`../../reporter`) remains the default output; this section supplies the triage-facing layer for bounty-program engagements. The report-quality gate in `../../reporter` is the gate; this section is the depth. The harm gate (`../../reporter`) runs FIRST: a finding must clear the seven reportability questions before the seven quality questions mean anything.
