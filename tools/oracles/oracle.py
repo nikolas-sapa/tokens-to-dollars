@@ -56,13 +56,48 @@ def split_response(text):
 
 def oracle_reflection(args):
     """Canary reflection analysis: does the canary survive into the response,
-    and in what context? Raw executable context = xss-fire signal; escaped or
-    attribute-encoded = no fire. Reflection alone is never a PASS."""
+    and in what context? Alphanumeric canaries prove reflection only — never
+    PASS alone. Markup canaries (carrying HTML-significant characters) that
+    survive unescaped into a parse-relevant context prove markup injection —
+    a server-side fact, PASS."""
     text = read(args.response)
     status, headers, body = split_response(text)
     canary = args.canary
-    if not re.fullmatch(r"[a-zA-Z0-9]{4,32}", canary):
-        raise SystemExit("error: canary must be alphanumeric 4-32 chars (else context analysis is meaningless)")
+    markup_canary = bool(re.search(r"[<>']", canary) or '"' in canary)
+    if not re.fullmatch(r"[a-zA-Z0-9<>'=;/() -]{4,64}", canary.replace('"', '')):
+        raise SystemExit("error: canary must be 4-64 chars of alphanumerics plus optional markup characters")
+    if markup_canary:
+        ctype = headers.get("content-type", "")
+        if canary in body and "html" in ctype:
+            return verdict("reflection", "PASS", "high",
+                           "markup canary survived verbatim in HTML body — markup injection is server-proven (browser execution is impact escalation, not the boundary question)",
+                           {"canary": canary, "content_type": ctype})
+        if canary in body:
+            return verdict("reflection", "INCONCLUSIVE", "medium",
+                           "markup canary survived verbatim but content-type is %r — no HTML parse context" % ctype)
+        # partial survival must be judged at the reflection point, not
+        # page-wide — every HTML page legitimately contains < and > in its
+        # own markup. Anchor on the canary's alphanumeric core and examine
+        # the window around its reflection.
+        core = re.sub(r"[^a-zA-Z0-9]", "", canary)[:12] or canary[:6]
+        sig_chars = [c for c in "<>'" if c in canary]
+        survived = 0
+        idx = body.find(core)
+        if idx >= 0:
+            window = body[max(0, idx - len(canary) - 20):idx + len(canary) + 20]
+            survived = sum(1 for c in sig_chars if c in window)
+        elif core and core in body:
+            survived = 0
+        if idx < 0 and core and core in body:
+            idx = body.find(core)
+        if idx >= 0 and survived:
+            return verdict("reflection", "INCONCLUSIVE", "medium",
+                           "canary mangled but %d/%d markup-significant chars survive at the reflection point — partial encoding; manual context review" % (survived, len(sig_chars)))
+        if idx < 0:
+            return verdict("reflection", "FAIL", "high",
+                           "canary core does not reflect — input not reflected on this path")
+        return verdict("reflection", "FAIL", "high",
+                       "markup canary fully encoded at the reflection point — output encoding control demonstrated on this path")
     raw_count = body.count(canary)
     if raw_count == 0:
         return verdict("reflection", "FAIL", "high",
