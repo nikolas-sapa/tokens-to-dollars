@@ -81,6 +81,11 @@ per program and model, yield per technique, cost per finding, open pipeline,
 and the payout-to-spend ratio. That scoreboard is the product. After a real
 hunt, the same command reads your own `memory/ledger.md`.
 
+Then look at `examples/sample-submit-checklist.md` — the other half of the
+product: every draft carries a visible disposition (`ready-for-review`,
+`needs-evidence`, `do-not-submit`) with the reason. The pipeline kills weak
+reports before a triager ever sees them.
+
 ## Quickstart
 
 ```bash

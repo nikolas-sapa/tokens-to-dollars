@@ -352,11 +352,28 @@ order — scope fit → dedupe against known reports → replicate the steps
 on a clean account → VRT/severity-table mapping → impact scoring — and
 rate submit-worthiness 1–5. Below the threshold (default 4) the draft
 returns to verification with the failing stage named; it never reaches
-the human's checklist. The nine questions ask "is this draft correct" —
-the simulation asks "would a triager accept it," which fails on
-different things: weak repro, a wrong VRT node, a class on the
+the human's checklist as submittable. The nine questions ask "is this
+draft correct" — the simulation asks "would a triager accept it," which
+fails on different things: weak repro, a wrong VRT node, a class on the
 always-rejected list. Record the score and stage in the draft footer;
 they calibrate `../../evals/fprate`.
+
+## Disposition — one verdict per draft, always visible
+
+Every draft the skill touches ends with exactly one of three
+dispositions, recorded in the draft footer as `Disposition: <state> — <reason>`
+and in the checklist line. This is the human's 30-second read of the
+pipeline: what can be sent, what needs work, what is dead and why.
+
+| Disposition | Meaning | Where it goes |
+|---|---|---|
+| `ready-for-review` | Nine questions pass, triager sim ≥ threshold, evidence complete, dedupe novel | Checklist as an actionable submit candidate |
+| `needs-evidence` | Plausibly real but a fixable gap: missing capture, weak repro, unproven state change | Returned to verification with the gap named; checklist records it so nothing silently vanishes |
+| `do-not-submit` | Structurally dead: always-rejected class, documented trust model, duplicate, out of scope, or sim fails on grounds more evidence cannot fix | Killed. Checklist records the kill and the reason — a visible kill is a saved submission and reputation protection |
+
+The distinction that matters: `needs-evidence` is fixable by work,
+`do-not-submit` is not. When in doubt, attack the draft first (strongest
+vendor rejection) — surviving the rebuttal is what separates the two.
 
 ## Calibration notes
 
@@ -519,10 +536,14 @@ repro budget (3s title scan, 15s impact, 30s raw-request check).
 ## Output contract
 
 After writing the draft, append exactly one line to
-`reports/<program>/SUBMIT-CHECKLIST.md`:
+`reports/<program>/SUBMIT-CHECKLIST.md`. The disposition token comes
+first — one file then tells the whole story: what is ready, what needs
+work, what was killed and why:
 
 ```
-- [ ] <finding-id> — <class> on <surface> — severity <tier> — evidence ok — repro ok — dedupe clean — pending human submit
+- [ ] <finding-id> — ready-for-review — <class> on <surface> — severity <tier> — evidence ok — repro ok — dedupe clean — pending human submit
+- [-] <finding-id> — needs-evidence — <class> on <surface> — missing: <named gap> — returned to verification
+- [x] <finding-id> — do-not-submit — <class> on <surface> — reason: <why it is dead> — killed
 ```
 
 The skill's job ends at that checklist line. Submission is the human's.
