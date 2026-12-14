@@ -63,6 +63,9 @@ jobs:
       - name: engagement tracker tests
         run: python3 tools/engagement/test_engagement.py
 
+      - name: pre-report gate tests
+        run: python3 tools/pre-report-gate/test_gate.py
+
       - name: node CLI syntax
         run: node --check bin/tokens-to-dollars.js
 

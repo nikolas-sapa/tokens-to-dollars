@@ -90,6 +90,7 @@ harness: `docs/install-matrix.md`.
 | `search-queries` | Offline `awesome-search-queries` adapter for fingerprint-to-passive-query lookup |
 | `test-objects` | Registry of target objects created during testing — ours-vs-foreign discrimination, cleanup tracking |
 | `engagement` | Durable coverage/findings tracker that survives compaction; renders verbatim re-injection brief |
+| `pre-report-gate` | Deterministic kill-gate over finding records before drafting — counterevidence, closure state, chain provability, evidence-on-disk |
 
 ## Hard rules
 

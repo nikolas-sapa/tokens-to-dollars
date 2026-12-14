@@ -20,6 +20,11 @@ Hard rule: this skill never submits. No platform write APIs, no
 draft, checks the box, and hits submit.
 
 
+
+## Mechanical pre-draft gate — required
+
+Before any draft is written, the finding record must pass `tools/pre-report-gate/gate.py` with exit 0. The gate mechanically kills findings missing counterevidence, closure state, scope determination, evidence-on-disk, session attribution, dedupe `novel` verdict, or a provable chain. Judgment does not override the gate; a killed finding goes back to verification or dies.
+
 ## Pre-draft counterevidence and cold-reader review
 
 Before drafting, the finding record must carry three fields:

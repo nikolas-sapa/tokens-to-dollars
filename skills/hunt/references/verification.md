@@ -278,6 +278,17 @@ An unusual observation exists, but there is insufficient evidence of a security 
 
 A coherent security hypothesis exists, but necessary proof is missing.
 
+
+## Replay tiering — replay success is not verification
+
+A replay that succeeds once yields `replay_stable`, never `poc_verified`. The ladder:
+
+1. `replay_stable` — the same request replayed reproduces the response shape.
+2. `replay_independent` — a second context (different account/session/network position where applicable) reproduces it.
+3. `poc_verified` — the security consequence itself is demonstrated with controls per the class evidence bar, by an independent verifier.
+
+Automated replays and headless confirmations cap at `replay_stable`; calling them verified is the documented over-claim shape.
+
 ## Cross-cutting write gates — attribution and liveness
 
 **Session-attribution gate.** A break demonstrated with a session is an authenticated/authorization finding, never "anonymous unauthenticated" — stripping the cookie from the report narrative is fabrication. State exactly what credential level the proof required. Conversely, if the absent-credential replay succeeds, that is the unauthenticated proof and the session was irrelevant — say which.

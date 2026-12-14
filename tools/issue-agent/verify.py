@@ -17,6 +17,7 @@ CHECKS = [
     ["python3", "tools/search-queries/test_search_queries.py"],
     ["python3", "tools/test-objects/test_registry.py"],
     ["python3", "tools/engagement/test_engagement.py"],
+    ["python3", "tools/pre-report-gate/test_gate.py"],
     ["node", "--check", "bin/tokens-to-dollars.js"],
 ]
 
