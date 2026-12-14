@@ -82,6 +82,26 @@ def check(rec):
     if missing:
         kills.append("KILL: evidence files missing on disk: %s" % ", ".join(missing[:5]))
 
+    # oracle enforcement: finding classes with a deterministic oracle must
+    # carry the oracle's PASS verdict — machine-checkable classes do not
+    # verify by vibes. tools/oracles/oracle.py is the registry.
+    ORACLE_CLASSES = {
+        "idor": "idor-diff", "bola": "idor-diff",
+        "xss": "reflection", "reflection": "reflection",
+        "ssrf": "redirect-canary", "ssrf-redirect": "redirect-canary",
+        "sqli-blind": "blind-sqli", "blind-sqli": "blind-sqli",
+        "mcp-exposure": "mcp-exposure",
+    }
+    fclass = (rec.get("class") or "").lower()
+    if rec.get("closure_state") == "confirmed" and fclass in ORACLE_CLASSES:
+        want = ORACLE_CLASSES[fclass]
+        verdicts = rec.get("oracle_verdicts") or {}
+        got = verdicts.get(want) or {}
+        if got.get("verdict") != "PASS":
+            kills.append("KILL: class %r requires oracle %r PASS verdict in "
+                         "oracle_verdicts — got %r; run tools/oracles/oracle.py "
+                         "over the evidence bundle" % (fclass, want, got.get("verdict")))
+
     return kills, warns
 
 def main():

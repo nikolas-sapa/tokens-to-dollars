@@ -81,6 +81,9 @@ jobs:
       - name: adaptive pacing tests
         run: python3 tools/wrap/test_pacing.py
 
+      - name: proxy integration tests
+        run: python3 tools/wrap/test_proxy_integration.py
+
       - name: node CLI syntax
         run: node --check bin/tokens-to-dollars.js
 

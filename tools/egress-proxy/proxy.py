@@ -218,6 +218,8 @@ def main():
     ap.add_argument("--deny-ceiling", type=int, default=20,
                     help="halt a host after more than N denied/rate-limited responses")
     ap.add_argument("--audit", default=None)
+    ap.add_argument("--write-config", action="store_true",
+                    help="write memory/targets/<prog>/egress-proxy.json so wrap.py routes children through this proxy")
     args = ap.parse_args()
 
     root = os.path.realpath(os.environ.get("T2D_ROOT") or
@@ -233,6 +235,25 @@ def main():
     state = State(manifest, args.audit, args.deny_ceiling, stop_paths)
     srv = Proxy((args.host, args.port), Handler)
     srv.state = state
+
+    if args.write_config:
+        # control-plane handshake: wrap.py reads this file and routes every
+        # wrapped child through the proxy. Written only after the socket is
+        # bound, so a config never points at a dead proxy.
+        prog = manifest.get("program")
+        if not prog:
+            print("error: manifest has no program handle — cannot write config")
+            return 2
+        cfg_dir = os.path.join(root, "memory", "targets", prog)
+        os.makedirs(cfg_dir, exist_ok=True)
+        cfg_path = os.path.join(cfg_dir, "egress-proxy.json")
+        with open(cfg_path, "w") as f:
+            json.dump({"port": args.port, "enabled": True,
+                       "audit": args.audit,
+                       "written": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+                      f, indent=2, sort_keys=True)
+        print("config written: %s — wrapped tools now route through this proxy" % cfg_path)
+
     print("egress-proxy listening on %s:%d — scope enforced per-request; audit: %s"
           % (args.host, args.port, args.audit or "off"))
     try:
