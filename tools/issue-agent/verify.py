@@ -15,6 +15,8 @@ CHECKS = [
     ["python3", "evals/trap-artifacts/run.py"],
     ["python3", "tools/scope-audit/test_scope_audit.py"],
     ["python3", "tools/search-queries/test_search_queries.py"],
+    ["python3", "tools/test-objects/test_registry.py"],
+    ["python3", "tools/engagement/test_engagement.py"],
     ["node", "--check", "bin/tokens-to-dollars.js"],
 ]
 

@@ -434,6 +434,17 @@ One missing gate means static analysis only. This applies even when a runnable P
 
 **FP-rule refinement:** a plain OAST callback with no internal reachability is Medium at best — the report needs the internal-response artifact (decoded mesh header + an internal body or status). A fetch that only reaches your own public listener proves egress, not internal SSRF. Reporting "HTML survived into a PDF" without the server-side fetch proof is the documented reject shape.
 
+### Internal-service target appendix (read-level only)
+
+Once the stack is fingerprinted, these read-only endpoints carry the proof value — document reach, never mutate:
+
+- **Envoy/Istio** `:15000` — `/config_dump`, `/clusters`, `/certs` (full mesh topology, certificate SANs, service inventory). `/stats/prometheus` on `:15090`, `:15020` health. Destructive admin (`/drain_listeners`, `/quitquitquit`) is documentation-only, always.
+- **Vault** `:8200` — `/v1/sys/health`, `/v1/sys/seal-status`, `/v1/sys/metrics`, `/v1/sys/leader` answer unauthenticated and fingerprint seal state, HA leader, cluster version. The k8s-auth login endpoint doubles as a role-enumeration error oracle: a login attempt with a bound role name yields a different error for existing versus non-existing roles — enumeration without any credential.
+- **Kubernetes** — apiserver `/healthz`, `/readyz`, `/livez` leak version/shape; TLS certificate responses leak cluster topology (service-account issuer, CA chain); `audit-id` response headers corroborate the request hit the apiserver.
+- **Timing-scan port set** (blind-oracle work only): 15000/15020/15090 (Envoy), 8200 (Vault), 9200 (ES), 9090 (Prometheus), 6379 (Redis), 8080 (misc HTTP), 2375 (Docker) — timing/error differentials per port, never banner brute-force.
+- **Redirect-server logging trick:** when testing redirect-based filter bypasses, log the full inbound request at your controlled redirect target — the server's follow-up request headers often leak internal proxy identity, auth tokens it attaches to outbound requests, or mesh metadata you cannot see any other way.
+- **Dedupe guidance:** different root causes (input-filter bypass vs network-filter bypass vs DNS rebinding vs redirect confusion) are separate reports with separate fixes — record the technical differentiation and timestamps per root cause or triage will merge them as dupes.
+
 ## PB-16 — Token and credential leakage to telemetry and third-party surfaces
 
 **When it applies:** flows that place secrets in URLs or client-visible state (password reset, magic links, email verification, OAuth callbacks, invite acceptance), plus leaked-credential findings of any class — where the proof question is always "does this secret reach somewhere it shouldn't, and does it still work".
@@ -493,6 +504,28 @@ One missing gate means static analysis only. This applies even when a runnable P
 **Evidence bar:** decoded structure or parser evidence, the offline signature/key-validation result where applicable, the full negative-control matrix, and verbatim request/response pairs for the minimal consequence. Suspicious serialized artifacts follow `../../injection-defense/references/trap-artifacts.md`: static analysis only.
 
 **FP-rule refinement:** a large cookie, compressed blob, or serialized object is not a vulnerability by itself. The finding requires a security-relevant mutation accepted by the server, a broken signature/binding check, or a demonstrated unsafe deserialization consequence. Scanner labels such as "pickle detected" are informational until the trust boundary is proven.
+
+**Signed-versus-verified two-question discipline:** for every signed client-state object, answer separately: (1) is it signed at all — decode and look; (2) is the signature *checked* — mutate exactly one byte/value and re-present. A validly-signed object with unverified signature collapses to plaintext tampering; a verified signature shifts the hunt to key management. Where the mutation is accepted, prove consequence with the minimal protected-object difference, and pair it with the full negative-control matrix — mutation accepted alone can be a parser artifact. A negative probe does not clear the target: absence of a bleed oracle can mean the decoder, the corruptible writer, or the serialized reader is missing, not that the boundary holds.
+
+## PB-19 — Money invariants and payment-flow integrity
+
+**Provenance:** consolidated from the AI-cage field report ($151k/6mo — money-invariant class ranked #1 by payout), the subscription-transition research (hidden-plan trial persistence), and the business-logic case battery (decimal/negative matrices, status-field trust). Reconstructed as method, not copied payloads.
+
+**When it applies:** any surface that creates, prices, authorizes, captures, refunds, or entitles value — checkout, wallet, subscription, coupon/credit, quota, invoice, payout, marketplace order. Money logic is the highest-paying business-logic class because the invariant is objective: the program cannot argue the arithmetic.
+
+**Method:**
+
+1. **Name the invariant before probing [G1].** Every money surface has at least one: refund ≤ charge; sum-of-parts == total; price is server-authoritative; a cap is enforced on the canonical number, not its string form; cancellation restores the allowance exactly once; a trial is minted at most once per identity; a negative quantity cannot become positive value. Write the invariant into the intent packet — a probe without a named invariant is noise.
+2. **String-versus-number differential [G2/G3 sandbox].** The cap or validation often runs on the raw request string while settlement parses the canonical number — or the reverse. Test representations of the same value: `100`, `100.00`, `1e2`, `100.0000001`, `+100`, leading zeros, locale separators. A value accepted by one parser path and rejected by another is a desync lead; a value accepted by both but *enforced* differently is the bug.
+3. **Rounding-direction matrix [G2/G3 sandbox].** Decimal quantities (`0.02` units), fractional currency, and per-unit versus total rounding: does the user pay the rounded-down price but receive the rounded-up good? Recharge flows that round the charge down but credit up are the same shape. Test both directions — the invariant breaks only when rounding favors the attacker consistently.
+4. **Amount-disagreement check [G3 test fixtures only].** Compare what the payment processor was told against what the order recorded: client-supplied amounts in the final confirmation, empty-body confirmations that reuse the last authorization, stale-authorization capture after the cart changed, receipt/confirmation fields echoed back as proof. Never use real payment rails; provider test fixtures and zero-value sandboxes only.
+5. **Refund/credit invariant probes [G3 sandbox].** Refund more than charged, refund twice, refund without restocking or credit reversal, cancel-then-refund versus refund-then-cancel ordering. Each is a separate invariant; test the smallest violation.
+6. **Status-field trust [G2].** Client-supplied `payment_status`, `is_paid`, `success`, `confirmed` fields in multi-step flows; response-field forgery on the final step; key deletion (absent-key defaulting). Pair with BIZ-01's state-machine battery.
+7. **Trial/entitlement minting [G2 owned accounts].** Hidden or internal plan identifiers mint fresh trials; downgrade/expiry must actually gate the business operation — wait for expiry before claiming persistence, and test the operation, not the UI badge.
+
+**Evidence bar:** the named invariant in one sentence; the exact requests before/after with account, role, and object IDs; the committed-state proof (balance, order total, fulfillment record, credit ledger) — never the intermediate 200; the control showing the same flow with correct values settles correctly. Money findings live or die on the ledger state, not the response.
+
+**FP-rule refinement:** a 200 on a payment request is not a charge; a cart total mismatch that the processor rejects downstream is not a finding; UI-visible locked/unlocked badges are neither proof nor disproof — the business operation decides. Sandbox-only arithmetic inconsistencies that never reach settlement are leads, not findings.
 
 ---
 

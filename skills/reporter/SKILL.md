@@ -19,6 +19,29 @@ Hard rule: this skill never submits. No platform write APIs, no
 "ready-to-send" flag, no auto-fill of submission forms. A human reads the
 draft, checks the box, and hits submit.
 
+
+## Pre-draft counterevidence and cold-reader review
+
+Before drafting, the finding record must carry three fields:
+
+- **counterevidence** — the strongest argument *against* the finding: why
+  this might be intended behavior, a misread, a cache artifact, a control
+  working as designed. If you cannot argue against it, you have not looked.
+- **confidence + confidence_rationale** — honest level (high/medium/low);
+  static-analysis-only evidence caps at medium. The rationale names the
+  exact gap ("not replayed independently", "no committed-state proof").
+- **severity_change_conditions** — the single piece of evidence that would
+  raise or lower severity. Empty means unexamined.
+
+**Cold-reader review.** Before the draft is finalized, two context-isolated
+reviews run: a triager-role read (does this convince a skeptical triager
+with no context) and a component-owner read (would the engineer who owns
+this code accept the root cause). Reviewers share nothing with the writer —
+no chat history, no hypothesis framing, only the evidence bundle. Where
+feasible, a third pass replays the exploit steps fresh from the written
+steps alone, from a second account. A draft that only convinces its author
+is not done.
+
 ## Universal report skeleton
 
 Every draft carries these sections, in this order:

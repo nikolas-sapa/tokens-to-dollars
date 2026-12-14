@@ -147,7 +147,7 @@ Compare actual execution permission between legitimate test roles.
 
 **AUTH-03 | G2 — Object-property read authorization**
 
-Verify that protected object fields are omitted from unauthorized test-role responses.
+Verify that protected object fields are omitted from unauthorized test-role responses. Include masked-field cross-endpoint reconstruction: different endpoints, exports, or API versions often mask the same field differently (phone shown as `+1****321` in one place, `415*****` in another) — combine positions across responses to reconstruct the full value. Proof requires reassembling more digits/characters than any single response discloses, using owned accounts' data.
 
 **AUTH-04 | G2 — Mass assignment and write authorization**
 
@@ -159,7 +159,7 @@ Test tenant boundaries using two owned organizations and uniquely marked resourc
 
 **AUTH-06 | G2 — Collection filtering, search, and export authorization**
 
-Compare object-detail permissions with list, search, aggregation, and export behavior.
+Compare object-detail permissions with list, search, aggregation, and export behavior. Include export-content risks: CSV/spreadsheet formula injection (`=`, `+`, `-`, `@` prefixed cells executing when a victim opens the export in a spreadsheet application) where attacker-controlled fields flow into exports other users download.
 
 **AUTH-07 | G2 — File links and signed URLs**
 
@@ -219,7 +219,7 @@ Verify event isolation using researcher-owned tenants and synthetic events.
 
 **API-08 | G2 — WebSocket security**
 
-Evaluate authorization at handshake and message level, including session changes.
+Evaluate authorization at handshake and message level, including session changes. Include cross-site WebSocket hijacking: if the handshake relies on cookies and the Origin header is not validated server-side, a victim's browser can open the socket from an attacker page — test with a researcher-owned page against owned accounts. Check for authentication tokens in the WebSocket URL itself (leaks into logs, referrers, browser history) and for message-level re-authorization when the underlying session or role changes mid-connection.
 
 **API-09 | G2 — gRPC metadata and streaming authorization**
 
@@ -275,7 +275,7 @@ Extract public client references and classify discovered endpoints before furthe
 
 **WEB-01 | G2 — Reflected, stored, and DOM XSS**
 
-Assess unintended script execution using benign controlled markers.
+Assess unintended script execution using benign controlled markers. Where script execution is blocked by CSP or sanitization but HTML injection survives, assess dangling-markup exfiltration: unclosed `<img src>`, `<form action>`, `<base href>`, `<meta>`, or `<link>` variants that cause the browser to append subsequent page content (CSRF tokens, pre-filled form values, reset/magic-link URLs) to an attacker-controlled request. The exfiltration endpoint must be researcher-owned; proof is the leaked content arriving at it, and "CSP present" is not a closure — it is the condition this variant exists for.
 
 **WEB-02 | G3 — SQL, NoSQL, and LDAP injection**
 
@@ -295,7 +295,7 @@ Validate only against harmless owner-provided fixtures.
 
 **WEB-06 | G2 — File uploads and serving behavior**
 
-Assess file types, ownership, content handling, and serving security with inert test samples.
+Assess file types, ownership, content handling, and serving security with inert test samples. Test the four stages as separate trust boundaries — accept (type/size/name validation), store (path, bucket, key naming), process (ImageMagick/FFmpeg/archive/OOXML/SVG/PDF-render/AV-scan decoder chains), serve (content-type, content-disposition, domain separation) — the bug often lives in a different stage than the upload. Filename reflection is stored input. For cloud signed-URL flows audit what the signature actually binds: content-type absent from SignedHeaders means active content uploads under a valid signature; prefix-versus-full-key signing enables path escape; write-bucket and serve-bucket differing breaks the sandboxing assumption. Execution-class payloads stay G3 inert-marker only.
 
 **WEB-07 | G2 — CSRF**
 
@@ -323,7 +323,7 @@ Restrict investigation to specifically approved specialist environments.
 
 **WEB-13 | G2 — Header injection and response splitting**
 
-Assess improper header construction using harmless values where permitted. Classify impact precisely: response-header injection, cookie fixation, reflected content injection, cache-key confusion, or response splitting. Encoded newline/filter-bypass variants are probes, not proof; proof requires the injected header/content to be emitted in a security-relevant position or a controlled browser/cache consequence.
+Assess improper header construction using harmless values where permitted. Classify impact precisely: response-header injection, cookie fixation, reflected content injection, cache-key confusion, or response splitting. Encoded newline/filter-bypass variants are probes, not proof; proof requires the injected header/content to be emitted in a security-relevant position or a controlled browser/cache consequence. Include the email sink: CRLF or encoding variants in contact-form, invite, or reset-email fields that reach SMTP headers can inject `Bcc`/`To`/subject lines — assess exfiltration of reset links or notification content to a researcher-owned mailbox, and rate/abuse implications separately.
 
 **WEB-14 | G3 — XML entity handling**
 
@@ -359,19 +359,19 @@ Assess whether permitted low-impact error conditions change authorization behavi
 
 **BIZ-01 | G2 — State-machine bypass**
 
-Verify protected workflow transitions using reversible synthetic objects.
+Verify protected workflow transitions using reversible synthetic objects. Battery: skip a step, replay a step, substitute a later-step request directly, swap sessions mid-flow, flip client-supplied status fields (`payment_status:"paid"`, `is_paid:1`), and delete optional keys entirely (absent-key defaulting can differ from explicit-empty). The proof is a committed state transition the workflow forbids, never a 200 response.
 
 **BIZ-02 | G3 — Price and coupon integrity**
 
-Review server-authoritative pricing in a zero-value sandbox.
+Review server-authoritative pricing in a zero-value sandbox. Include decimal/float quantity and rounding-direction splits (`qty 0.02` charged rounded-down but fulfilled whole; recharge rounding charge down / credit up), scientific-notation versus raw-string cap enforcement, negative quantities/amounts, integer overflow near type boundaries, currency-unit confusion, and sum-of-parts versus total mismatches. Name the money invariant first, then test the smallest violation of it.
 
 **BIZ-03 | G3 — Payments and refunds**
 
-Assess transaction authorization and webhook integrity through payment provider test fixtures only.
+Assess transaction authorization and webhook integrity through payment provider test fixtures only. Include the amount-disagreement check: the amount the processor was told versus the amount the order recorded; empty-body or replayed confirmations; stale-authorization wallet capture flows; client-supplied receipt/confirmation fields. Refund≤charge is the standing invariant — refund of more than charged, or refund without restocking/credit reversal, is the break.
 
 **BIZ-04 | G2 — Subscription and entitlement transitions**
 
-Evaluate subscription-related rights in a free sandbox or owner-provided test tenant.
+Evaluate subscription-related rights in a free sandbox or owner-provided test tenant. Mine response history for non-UI plan/price identifiers (internal, dev, deprecated, hidden tiers) and test switching to them; check whether hidden/internal plans mint fresh trials or bypass payment verification; verify entitlement revocation actually gates the business operation after downgrade/expiry — a locked UI badge while Send/Download still executes is feature-unlock theatre, and conversely a UI that looks unlocked while the operation stays denied is not a finding.
 
 **BIZ-05 | G2 — Invitations and organizational ownership**
 
@@ -415,7 +415,7 @@ Review certificates, protocols, and HTTPS security on approved hosts.
 
 **INFRA-02 | G1 — DNS and dangling service references**
 
-Identify potentially abandoned references without attempting takeover.
+Identify potentially abandoned references without attempting takeover. Beyond dangling CNAMEs: expired nameserver domains (NS-record takeover yields zone control, DNS-01 certificate issuance, and email-authentication forgery), dangling MX records (reset-email interception), wildcard CNAMEs, second-order CNAME chains (follow the full chain — the dangle may be two hops out), and SPF `include:` chains pointing at claimable infrastructure. False-positive guards: a 403 private bucket is not `NoSuchBucket`; provider-verified domains may be unclaimable; a dangling record is a lead until claimability is established. Claiming infrastructure on a third-party provider is an outward-facing action — it requires the manifest and program policy to permit takeover proof, otherwise the finding is documented as claimable-with-evidence and never claimed.
 
 **INFRA-03 | G2 — Public storage permissions**
 
@@ -666,6 +666,7 @@ Wave-14 additions from disclosed-writeup mining (Nov 2026). Full methods in `pla
 
 | Surface | Probe | Oracle (proof shape) | FP trap |
 |---|---|---|---|
+| Every authenticated/guarded action (universal) | Replay with the credential/field/header/param ABSENT, not wrong — no session cookie, missing authorization header, omitted tenant/role field | Protected data or state change returned to the absent-credential request | Wrong-value rejection tells you nothing (the guard may only validate format); absence bypass proves the check itself is missing |
 | Any server-side fetch | Point at own echo endpoint; read request headers | `x-envoy-peer-metadata*` (pod IP/name/namespace) or stack-identifying header + internal read response | OAST hit alone = egress only, not internal reach |
 | PDF/report/error renderers | `<iframe src=oast>` in fields reflected into error text | OAST callback from server IP; internal body embedded in generated artifact | "HTML in PDF" w/o server-side fetch proof |
 | GraphQL | `__type(name:"Mutation")` when `__schema` blocked; enumerate security-sensitive mutations | Victim password/pin changed; admin created | "introspection enabled" alone = informational |

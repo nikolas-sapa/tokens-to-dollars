@@ -278,6 +278,16 @@ An unusual observation exists, but there is insufficient evidence of a security 
 
 A coherent security hypothesis exists, but necessary proof is missing.
 
+## Cross-cutting write gates — attribution and liveness
+
+**Session-attribution gate.** A break demonstrated with a session is an authenticated/authorization finding, never "anonymous unauthenticated" — stripping the cookie from the report narrative is fabrication. State exactly what credential level the proof required. Conversely, if the absent-credential replay succeeds, that is the unauthenticated proof and the session was irrelevant — say which.
+
+**Secret liveness gate.** A credential-shaped string is a finding only when: a fake/rejected control fails AND the real value is accepted AND one read-only identity/list proof demonstrates what it unlocks. Fewer than all three = a clue, not a finding. The single proof call is the ceiling — never enumerate beyond it (found-secret quarantine, `../../safety-gates`).
+
+**Absent-versus-wrong discipline.** Rejecting a wrong credential/field value proves only that validation exists for malformed input. The universal test is absence: no session cookie, missing authorization header, omitted tenant/role field. Absence bypass proves the check itself is missing; wrong-value rejection never does.
+
+**Closure discipline binding.** Candidate closure follows `closure-discipline.md`: exactly one of `confirmed` / `ruled_out` / `open_proof_gap`, the experiment verdict machine ordering, and the invalid-rule-out list. The ten gates below decide verification; the closure document decides how the verdict is recorded.
+
 ## reproducible_but_impact_unknown
 
 The behavior repeats, but violation of a protected security boundary has not been established.

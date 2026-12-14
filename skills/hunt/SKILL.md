@@ -8,7 +8,7 @@ description: Systematic bug-bounty hunting across two layers — a 110-check cov
 Two layers, complementary:
 
 - **The catalogue is breadth.** `references/check-catalogue.md` carries the 110-check master catalogue across eight categories (ID, AUTH, API, WEB, BIZ, INFRA, SPEC, AIX), the attack-surface inventory fields, the authorization matrix, custom-check rules, and the second-pass gap analysis. Every applicable check gets a recorded disposition — that is what "covered" means, and it is how a surface earns `exhausted` in `../coverage-ledger`.
-- **The playbooks are technique.** `references/playbooks.md` carries the expanded method for PB-1–PB-18 — provenance, tooling, evidence bars, FP-rule refinements — for surfaces where a named technique applies. A check says *what* to test; a playbook says *how*.
+- **The playbooks are technique.** `references/playbooks.md` carries the expanded method for PB-1–PB-19 — provenance, tooling, evidence bars, FP-rule refinements — for surfaces where a named technique applies. A check says *what* to test; a playbook says *how*.
 
 Supporting references: `references/worker-roster.md` (the 15 specialist roles and their per-worker gates), `references/verification.md` (security invariants, the ten-gate FP verification system, confidence states, attack-path outcome classes), `references/exposure-investigation.md` (external-to-internal exposure paths, extortion/breach-claim investigation, authorized internal review), `references/secure-patterns.md` (what NOT to flag — positive secure patterns for contracts/DeFi/web that must land in the ruled-out table, never the findings list).
 
@@ -120,6 +120,7 @@ compound validity AND bounty size).
 | PB-16 | Token and credential leakage to telemetry and third-party surfaces | JS bundles, mobile apps, source artifacts, logs, analytics/error telemetry, or third-party integrations may carry secrets; classify-validate-analyze with strict use gates | G2 (owned-secret validation only; found production credentials are evidence, not keys) |
 | PB-17 | Session and auth edge cases: identity proxies, method override, captcha-verify trust | Identity proxies, method/verb override headers, captcha-verify trust boundaries, plan or role transition state, entitlement persistence | G2 |
 | PB-18 | Signed client-state object deserialization | Large signed cookies, hidden state fields, flow objects, pagination cursors, or serialized client state where offline key validation and non-destructive controls can prove a trust-boundary break | G3 (active deserialization consequence validation; static analysis at G0/G1) |
+| PB-19 | Money invariants and payment-flow integrity | Checkout, wallet, subscription, coupon/credit, quota, invoice, payout, order surfaces; refund/credit/rounding/amount-disagreement invariant breaks | G2-G3 (sandbox fixtures only) |
 
 ## Standing rules for all playbooks
 

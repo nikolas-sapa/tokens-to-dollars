@@ -160,6 +160,10 @@ Workers search each other's raw traces before planning their own steps:
 
 Traces are leads, not facts — anything a worker lifts from another worker's trace becomes one of its own observations, verified before it enters the graph. Full raw logs stay in the append-only evidence store and are never exposed through planner/worker memory APIs by default; operator-approved inspection of raw bytes happens outside model memory. A clean scan at capture time does not carry forward — every retrieval re-scans.
 
+## 6b. Delegate-only root — role enforcement
+
+The root orchestrator never probes: no scanner runs, no "one quick test", no manual endpoint checks. Every hands-on impulse is reframed as a delegation requirement — spawn the intent, let a worker do it. Intent closure requires evidence-store IDs read from durable state, never worker prose. A worker's finish report carries `open_items` explicitly; the parent records the *actually filed* artifacts, not the child's claims.
+
 ## 7. Guard / intercept — the approval gate
 
 - Every intent carries its gate; the orchestrator refuses to dispatch an intent whose gate is not satisfied by the recorded authorization.
@@ -210,6 +214,36 @@ Traces are leads, not facts — anything a worker lifts from another worker's tr
 At scale the brief reads a per-target `index.md` (node-id + one-liner + date) and fetches detail on demand — top-k scored by recency × importance × surface/technique match, never a file dump. Hint and fact priority inside it decays with age (pheromone-style), so stale leads die instead of competing with fresh signal — `HEARTBEAT` staleness from `../coverage-ledger`, applied to knowledge.
 
 This is the compounding loop: every note not submitted, every FP ruled out, every burned request is remembered — the fleet starts each engagement where the last one stopped, not from zero.
+
+
+## Compaction survival — the brief is re-injected, never summarized away
+
+Context compaction is a coverage-killer: summaries drop endpoint inventories and open items. Defenses:
+
+- **Durable tracker.** Coverage items, findings, and open questions live in `memory/targets/<program>/` files (or the engagement tracker tool), written on every mutation — never only in conversation.
+- **Verbatim re-injection after compaction.** After any compaction/summarization event, the coverage brief is re-read from disk verbatim and treated as ground truth; the lossy summary is commentary.
+- **Conclusion gate.** The engagement cannot close while tracked items remain `todo`/`open_proof_gap` without a named justification per item. Two self-review passes maximum, then escalate to the human — no silent abandonment.
+
+## Memory death conditions and step economics
+
+- **Every learned line carries a death condition.** A lesson, fact, or pattern entry states what kills it: "dies when a run contradicts it on the same surface", "dies when dependency X ships fix Y", "expires after 180 days unrefreshed". A fact contradicted by a fresh run is struck through and dated immediately — memory that cannot die becomes poison.
+- **Step economics are measured.** The ledger records steps that touched the target versus total steps, and the share of spend re-reading own memory. A hunt where most of the bill is re-reading context is an engineering failure — compress memory, page artifacts on demand, never re-show whole files.
+- **Cold-test the harness.** Periodically plant known faults in the repo's own eval fixtures and verify the gates catch them (the verifier-canary pattern generalized). A harness that has never been fault-injected is unproven.
+
+## Pattern cards — the lessons schema
+
+Cross-target learning entries in `memory/lessons/patterns.md` use the pattern-card shape:
+
+```
+## <pattern name>
+- Recognize: <surface shape, not vendor names>
+- Where to hit: <the exact probe position>
+- Success means: <whose what appeared beyond baseline — HTTP 200 forbidden as a success definition>
+- False points: <the FP shapes that mimic it>
+- Do not stop at: <the half-chain continuation>
+- Death condition: <what kills this pattern>
+- Provenance: <traces/engagements where confirmed>
+```
 
 ## 9. Running it — inline vs fan-out
 

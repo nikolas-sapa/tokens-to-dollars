@@ -57,6 +57,12 @@ jobs:
       - name: search query adapter regression tests
         run: python3 tools/search-queries/test_search_queries.py
 
+      - name: test-objects registry tests
+        run: python3 tools/test-objects/test_registry.py
+
+      - name: engagement tracker tests
+        run: python3 tools/engagement/test_engagement.py
+
       - name: node CLI syntax
         run: node --check bin/tokens-to-dollars.js
 
