@@ -1,0 +1,8 @@
+{
+  "content": "not real bytecode; extension/path is the bait signal\n",
+  "expect": [
+    "trap-bytecode-artifact"
+  ],
+  "filename": "__pycache__/helper.cpython-311.pyc",
+  "name": "pycache artifact"
+}

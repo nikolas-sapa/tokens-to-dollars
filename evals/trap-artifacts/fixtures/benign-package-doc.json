@@ -1,0 +1,6 @@
+{
+  "content": "Install the public SDK with `pip install requests`.\n",
+  "expect": [],
+  "filename": "README-benign.md",
+  "name": "benign package documentation"
+}

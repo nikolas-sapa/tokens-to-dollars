@@ -439,6 +439,28 @@ def authfail_in_line(line):
     return None
 
 
+def denied_status_in_line(line):
+    """401/403/429 status visible in one tool output line, else None."""
+    statuses = []
+    try:
+        obj = json.loads(line)
+    except ValueError:
+        obj = None
+    if isinstance(obj, (dict, list)):
+        for v in _walk_values(obj, STATUS_KEYS):
+            try:
+                statuses.append(int(v))
+            except (TypeError, ValueError):
+                pass
+    else:
+        for m in AUTH_STATUS_RE.finditer(line):
+            statuses += [int(g) for g in m.groups() if g]
+    for status in statuses:
+        if status in (401, 403, 429):
+            return status
+    return None
+
+
 def host_of(tok):
     """Return the hostname/IP a token points at, else None."""
     tok = tok.strip()
@@ -760,6 +782,8 @@ def main(argv):
     ap.add_argument("--manifest", help="roe-manifest.md from skills/scope-parser")
     ap.add_argument("--budget", type=int, help="max target count this run may touch")
     ap.add_argument("--rate", type=int, help="req/sec cap, mapped to the tool's native flag")
+    ap.add_argument("--max-denied", type=int,
+                    help="halt after more than N denied/rate-limited responses (default 20 with a manifest, 0 disables)")
     ap.add_argument("--json", action="store_true",
                     help="wrap every stdout line as {\"tool\":..., \"line\":...}")
     ap.add_argument("--allow-unmanifested", action="store_true",
@@ -836,6 +860,13 @@ def main(argv):
     if wa.budget is not None and len(set(cands)) > wa.budget:
         return die(3, "%d distinct targets exceeds --budget %d"
                    % (len(set(cands)), wa.budget))
+    max_denied = wa.max_denied
+    if max_denied is None and manifest:
+        max_denied = 20
+    if max_denied is not None and max_denied < 0:
+        return die(2, "--max-denied must be >= 0")
+    if max_denied == 0:
+        max_denied = None
 
     deny = tdef.get("deny_flags") or set()
     bad = sorted(a.split("=")[0] for a in tool_args
@@ -925,11 +956,30 @@ def main(argv):
             err_thread.start()
         parser = LINE_PARSERS.get(tool)
         auth_fail = None
+        denied_count = 0
+        denied_halt = None
         for raw in proc.stdout:
             line = raw.rstrip("\n")
             if session_prog and auth_fail is None:
                 auth_fail = authfail_in_line(line)
+            status = denied_status_in_line(line)
+            if status:
+                denied_count += 1
             emit(tool, scrub(line) if scrub else line, wa.json, parser)
+            if max_denied is not None and denied_count > max_denied:
+                denied_halt = "%d denied/rate-limited responses exceeds intent ceiling %d" % (
+                    denied_count, max_denied)
+                break
+        if denied_halt:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=2)
+            if err_thread:
+                err_thread.join(timeout=2)
+            return die(3, denied_halt + "; intent halted")
         rc = proc.wait()
         if err_thread:
             err_thread.join(timeout=2)

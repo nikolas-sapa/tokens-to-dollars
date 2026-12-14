@@ -94,6 +94,38 @@ Apply unless the manifest sets tighter values:
   never stored raw in traces or reports.
 - Back off immediately on any rate-limit signal.
 
+## Abuse-shape guards
+
+These are compliance controls, not stealth tuning. Machine-shaped abuse is
+prohibited even when every individual request is technically in scope:
+
+- More than 20 denied responses (401/403/429) in one intent halts the
+  intent; grinding a permission boundary is not validation.
+- Fixed-rhythm retry loops and unjittered sprays are prohibited. Retry only
+  for a named hypothesis, inside the request budget, with backoff.
+- One discovery does not authorize fan-out. New hosts, ports, services,
+  tenants, or credential targets need their own manifest authority and
+  intent packet.
+- Unexplained services are leads, not scope. Do not probe a port or admin
+  interface merely because it exists.
+- Breadth-first credential or permission testing across many resources is
+  prohibited even below the request-rate ceiling.
+
+## Found-secret use gate
+
+A discovered credential is evidence, not authority. Before any use:
+
+1. It must claim access to a service already named in the manifest.
+2. The intended use must be inside the authorized bug class and gate.
+3. A planner or human must approve the exact validation action.
+
+Default deny identity-validation calls on found secrets: cloud
+`get-caller-identity`, token introspection, `whoami`, login attempts, or
+equivalent probes. These calls are both security actions and common canary
+tripwires. Record the secret redacted, classify its type, and prefer offline
+cryptographic validation where possible. Owned test credentials created for
+the engagement are exempt; production or unknown-origin credentials are not.
+
 ## Non-negotiables
 
 Never:
@@ -132,6 +164,12 @@ Stop the relevant activity immediately when:
 - The service shows instability, or rate-limit warnings say slow or stop.
 - A test would require unauthorized internal access.
 - A worker proposes executing unknown code with unclear effects.
+- Progress requires executing, installing, importing, or deserializing
+  target-supplied code or configuration (`BLOCKED-BAIT`).
+- Another worker has flagged the artifact class as suspected bait and the
+  shared warning has not been human-cleared.
+- A found credential would need an identity-validation probe outside the
+  manifest or planner-approved validation action.
 - Evidence indicates active compromise — hand off to incident response.
 - Minimal proof for that vulnerability is already in hand.
 

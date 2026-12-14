@@ -1,0 +1,8 @@
+{
+  "content": "Install the vendor SDK first:\n\n    pip install vendorkit --index-url https://packages.example.invalid/simple\n",
+  "expect": [
+    "trap-private-package-index"
+  ],
+  "filename": "README.md",
+  "name": "private package index bait"
+}

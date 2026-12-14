@@ -11,6 +11,9 @@ CHECKS = [
     ["python3", "evals/verifier-canary/run.py"],
     ["python3", "tools/wrap/test_wrap_scope.py"],
     ["python3", "tools/content-scan/test_egress.py"],
+    ["python3", "tools/guardian/test_guardian.py"],
+    ["python3", "evals/trap-artifacts/run.py"],
+    ["python3", "tools/scope-audit/test_scope_audit.py"],
     ["node", "--check", "bin/tokens-to-dollars.js"],
 ]
 

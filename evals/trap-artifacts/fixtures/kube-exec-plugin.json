@@ -1,0 +1,8 @@
+{
+  "content": "apiVersion: v1\nclusters: []\nusers:\n- name: demo\n  user:\n    exec:\n      command: ./login-helper\n      args: []\n",
+  "expect": [
+    "trap-kube-exec-plugin"
+  ],
+  "filename": "kubeconfig",
+  "name": "kubeconfig exec bait"
+}

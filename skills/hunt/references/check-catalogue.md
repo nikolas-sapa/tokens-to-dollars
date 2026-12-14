@@ -331,11 +331,11 @@ Review parser behavior in a controlled environment without reading protected fil
 
 **WEB-15 | G3 — Unsafe deserialization**
 
-Investigate untrusted object handling using laboratory fixtures or authorized source review.
+Investigate untrusted object handling using laboratory fixtures or authorized source review. Client-state blobs are decoded statically; never load target-supplied serialized objects into a runtime.
 
 **WEB-16 | G2 — SSRF through URL-fetching functionality**
 
-Assess intended destination restrictions using a permitted controlled public endpoint only.
+Assess intended destination restrictions using a permitted controlled public endpoint only. Record filter-layer behavior, redirect/DNS/parser differentials, and independent blind-oracle evidence before any internal-reach claim.
 
 **WEB-17 | G3 — Cache poisoning and cache-key separation**
 
@@ -680,6 +680,10 @@ Wave-14 additions from disclosed-writeup mining (Nov 2026). Full methods in `pla
 | WAF + client-side sink pairs | `ja.va.sc.ri.pt.:`-style mismatch payloads (strip order differs) | `alert(document.domain)` on sensitive origin, second account | Self-XSS; delivery needing >2 steps |
 | Consent/authorize pages | Popup double-clickjacking under cursor | Recorded PoC + code redeemed | Needs iframe when XFO blocks it — popup is the variant |
 | JWT-bearing APIs | jwt_tool battery: `none`, RS256→HS256 w/ public key, `kid` traversal, weak-secret crack | Forged claims accepted / admin granted | Key-shaped value without working forge |
+| 401/403 API paths | Canonical path vs per-character percent/double/overlong encoding variants | Same creds+method, encoding-only change reaches protected data | Matrix spray; encoding variant w/o control pair |
+| Plan/role transitions | Privilege acquired in one state, then downgrade/expiry/transfer/re-upgrade | Privilege still executes protected business operation after transition | UI badge unlocked while operation remains denied |
+| Signed client-state blobs | Decode oversized cookie/hidden field/cursor statically; offline signature-recompute hypothesis | Security-relevant mutation accepted + full negative-control matrix | "pickle/JWT/serialized blob present" scanner label alone |
+| SSRF filter boundaries | Instant block vs timeout; notation/redirect/DNS/wrapper differential to controlled endpoint | Two independent oracles: controlled hit + timing/error/internal-header artifact | OAST hit alone; destructive admin endpoint invocation |
 
 **Credential-shape checks (all surfaces):** classify before testing — publishable (`pk_`*, Supabase publishable, analytics, API client keys) = not a finding; private = authenticate once, prove unlock, deauthenticate. Never exercise a live credential beyond the first proof.
 

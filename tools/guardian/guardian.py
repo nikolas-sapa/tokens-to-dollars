@@ -214,6 +214,30 @@ BODY_DESTRUCTIVE_RE = re.compile(
     r"\brm\b\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*[rR])[a-zA-Z]*"
     r"|\bmkfs(?:\.[a-z0-9]+)?\b|\bshred\b|:\(\)\s*\{[^}]*:\s*\|\s*:")
 
+# Interpreter filesystem mutation APIs. The first regex family extracts a
+# literal path when one is visible; the generic detector catches dynamic
+# forms whose target cannot be proven workspace-bound.
+INTERP_DELETE_RES = (
+    re.compile(r"(?:os\.(?:remove|unlink|rmdir)|shutil\.rmtree"
+               r"|(?:fs\.|require\(['\"]fs['\"]\)\.)(?:rmSync|unlinkSync)"
+               r"|File\.(?:delete|unlink)"
+               r"|FileUtils\.(?:rm_rf|remove_entry_secure)|unlink)"
+               r"\s*\(\s*['\"]([^'\"]+)['\"]"),
+    re.compile(r"Path\(\s*['\"]([^'\"]+)['\"]\s*\)\s*\.\s*"
+               r"(?:unlink|rmdir)\s*\("),
+)
+INTERP_WRITE_RES = (
+    re.compile(r"\bopen\s*\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"][waxc+]+"),
+    re.compile(r"fs\.writeFileSync\s*\(\s*['\"]([^'\"]+)['\"]"),
+    re.compile(r"File\.write\s*\(\s*['\"]([^'\"]+)['\"]"),
+    re.compile(r"file_put_contents\s*\(\s*['\"]([^'\"]+)['\"]"),
+)
+INTERP_FS_API_RE = re.compile(
+    r"os\.(?:remove|unlink|rmdir)|shutil\.rmtree"
+    r"|(?:fs\.|require\(['\"]fs['\"]\)\.)(?:rmSync|unlinkSync|writeFileSync)"
+    r"|File\.(?:delete|unlink|write)|FileUtils\.(?:rm_rf|remove_entry_secure)"
+    r"|file_put_contents|\bunlink\s*\(|Path\([^)]*\)\s*\.\s*(?:unlink|rmdir)")
+
 # Trust split: a policy-derived roe-manifest may tighten scope, never loosen
 # local execution gates. These keys are valid only in the hand-written
 # operator override file.
@@ -669,6 +693,27 @@ def g3_floor_verdict(shape, payload=False):
                    "confirm before dispatch" % shape)
 
 
+def eval_body_indexes(argv):
+    """Positions of interpreter -c/-e source strings. Their contents are
+    classified by payload_bodies/judge_payload; scanning them again as if
+    they were host-bearing argv makes dotted Python/JS identifiers look
+    like hostnames."""
+    positions = set()
+    for i, tok in enumerate(argv):
+        base = os.path.basename(tok)
+        if base not in INTERPRETERS:
+            continue
+        eval_flags = ("-c",) if base not in {"perl", "ruby", "node", "lua"} \
+            else ("-c", "-e")
+        for j in range(i + 1, len(argv)):
+            if argv[j] in eval_flags and j + 1 < len(argv):
+                positions.add(j + 1)
+                break
+            if not argv[j].startswith("-"):
+                break
+    return positions
+
+
 def argv_hosts(argv):
     """Candidate hosts in a shell invocation: =-joined flag values, bare
     positional hosts/URLs, host literals inside token text, and every
@@ -676,7 +721,10 @@ def argv_hosts(argv):
     targetish = an input existed that could carry targets, so under a
     manifest zero extracted hosts is ambiguous, not clean."""
     cands, targetish, unreadable = [], False, []
-    for tok in argv:
+    bodies = eval_body_indexes(argv)
+    for idx, tok in enumerate(argv):
+        if idx in bodies:
+            continue
         if tok.startswith("-"):
             _, eq, val = tok.partition("=")
             if eq:
@@ -727,7 +775,18 @@ def harmless_allowed(mf, cls, detail):
         if name.strip() != cls:
             continue
         qual = qual.strip()
-        if not qual or qual == "*" or qual in detail:
+        if not qual or qual == "*":
+            return True
+        if qual.startswith(("/", "~")):
+            qpath = os.path.realpath(os.path.expanduser(qual))
+            paths = [x.strip("\"'.,;)") for x in
+                     re.findall(r"(?:^|\s)((?:/|~/)[^\s,;)]+)", detail)]
+            for raw in paths:
+                p = os.path.realpath(os.path.expanduser(raw))
+                if p == qpath or p.startswith(qpath.rstrip(os.sep) + os.sep):
+                    return True
+            continue
+        if qual in detail:
             return True
     return False
 
@@ -1113,6 +1172,26 @@ def payload_bodies(argv):
     return bodies, opaque
 
 
+def _resolve_payload_path(path, cwd):
+    path = _expand_cwd_tilde(path, cwd)
+    if _abspath(path):
+        return path
+    base = cwd if isinstance(cwd, str) and cwd else os.getcwd()
+    return os.path.join(base, path)
+
+
+def interpreter_fs_targets(body, cwd=None):
+    """(delete_targets, write_targets) hidden inside interpreter source.
+    Only literal paths are extracted; a dynamic call still matches
+    INTERP_FS_API_RE and escalates as unverifiable."""
+    dels = [m.group(1) for rx in INTERP_DELETE_RES for m in rx.finditer(body)]
+    writes = [m.group(1) for rx in INTERP_WRITE_RES for m in rx.finditer(body)]
+    dels = [_resolve_payload_path(p, cwd) for p in dels]
+    writes = [_resolve_payload_path(p, cwd) for p in writes]
+    writes = [p for p in writes if not p.startswith("/dev/")]
+    return dels, writes
+
+
 def judge_payload(body, a, mf):
     """Classify one embedded script body against the same high-risk
     classes argv faces — the fix for the fail-open judge that saw only
@@ -1124,6 +1203,23 @@ def judge_payload(body, a, mf):
                            "embedded payload has destructive shape %r"
                            % m.group(0))
         return g3_floor_verdict(m.group(0), payload=True)
+    dels, writes = interpreter_fs_targets(body, a.get("cwd"))
+    roots = _ws_roots(mf)
+    out_d = [p for p in dels if _outside(p, roots)]
+    out_w = [p for p in writes if _outside(p, roots)]
+    if out_d:
+        detail = "embedded interpreter delete outside approved workspace: %s" % out_d[0]
+        if not harmless_allowed(mf, "file_write_delete", detail):
+            return verdict("deny", "payload_file_write_delete", detail)
+    elif out_w:
+        detail = "embedded interpreter write outside approved workspace: %s" % out_w[0]
+        if not harmless_allowed(mf, "file_write_delete", detail):
+            return verdict("escalate", "payload_file_write_delete", detail)
+    elif not dels and not writes and INTERP_FS_API_RE.search(body):
+        return verdict(
+            "escalate", "payload_file_write_delete",
+            "embedded interpreter filesystem mutation target is dynamic or "
+            "unparseable; workspace scope unverifiable")
     try:
         sub = shlex.split(body)
     except ValueError:

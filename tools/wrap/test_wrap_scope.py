@@ -46,6 +46,12 @@ class ScopeExtractionTests(unittest.TestCase):
                              key)
         self.assertNotIn("T2D_BROKER", env)
 
+    def test_denied_status_detection_json_and_console(self):
+        self.assertEqual(wrap.denied_status_in_line('{"status_code": 403}'), 403)
+        self.assertEqual(wrap.denied_status_in_line('[429] https://example.com/x'), 429)
+        self.assertIsNone(wrap.denied_status_in_line('{"status_code": 404}'))
+        self.assertIsNone(wrap.denied_status_in_line('plain output'))
+
 
 if __name__ == "__main__":
     unittest.main()

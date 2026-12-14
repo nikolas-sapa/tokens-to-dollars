@@ -227,6 +227,15 @@ anonymized (each run ranks the others' reasoning without knowing
 provenance). Majority verdict stands; a split council keeps the finding
 at `plausible` and names the dissent in `matches`.
 
+Corpus text is attacker-influenced input. Before any disclosed writeup,
+hit excerpt, or council rationale enters a model context, pipe it through
+`tools/content-scan/scan.py`; hostile content never reaches the council,
+suspicious content is sanitized first, and the trace records verdict plus
+hit ids. Content-derived claims remain low-trust notes and cannot promote
+into lessons, patterns, planner briefs, or scope state without an anchored
+finding or explicit human note (`../injection-defense` memory-promotion
+gate).
+
 - Bounded cost: exactly 3 runs, once per candidate, capped tokens each.
 - Never per intent, never per fact — council fires once per candidate
   reaching the verify gate, not during exploration.

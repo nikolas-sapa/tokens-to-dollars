@@ -331,6 +331,9 @@ That paragraph is what separates valid from accurate-but-rejected.
 1. **Attacker real?** Named actor + required access level, not "anyone".
 2. **User harm real?** Named victim + concrete loss, not "bad practice".
 3. **In scope?** Asset and bug class both inside the manifest; cite the line.
+   Run `tools/scope-audit/audit.py` over the evidence capture directory;
+   denied or outside hosts in the PoC block drafting until a human clears
+   them as quoted/third-party context rather than test traffic.
 4. **Reproducible?** Core trigger fires in 3 numbered steps or fewer.
 5. **Evidence attached?** Every claim maps to a file in
    `evidence/<finding-id>/`; claims without files get deleted, not softened.

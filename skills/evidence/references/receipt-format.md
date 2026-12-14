@@ -26,6 +26,17 @@ relied on and an explicit list of what was not established.
   never silently asserted.
 - **Nulls are honest.** A field that could not be measured is `null`,
   not omitted and not fabricated.
+- **Control baseline is mandatory for active findings.** `controlBaseline`
+  captures the same scheme/host/effective-port/path with the controlled
+  input absent or benign. `negativeControls[]` isolate variables: no input,
+  corrupted token/signature, wrong state/role, or benign control as the
+  class requires. A finding with no meaningful control cannot carry the
+  highest confidence state.
+- **Aftermath proof for non-GET triggers.** Where mutation is not explicitly
+  authorized, do not treat the triggering request as proof of committed
+  state. Capture a GET-observable aftermath (the mutated resource, stored
+  render point, changed authorization boundary) or keep the finding at a
+  lower confidence state.
 
 ## Schema
 
@@ -42,6 +53,16 @@ relied on and an explicit list of what was not established.
     "sha256": "<hex>",
     "note": "raw request that re-fires the trigger as captured"
   },
+  "controlBaseline": {
+    "request": "evidence/int-042-a/baseline-request.txt",
+    "response": "evidence/int-042-a/baseline-response.txt",
+    "sha256": "<hex>",
+    "note": "same scheme/host/effective-port/path with the controlled input absent or benign"
+  },
+  "negativeControls": [
+    "evidence/int-042-a/control-no-input.txt",
+    "evidence/int-042-a/control-corrupted-token.txt"
+  ],
   "artifacts": [
     {
       "path": "evidence/int-042-a/request.txt",
