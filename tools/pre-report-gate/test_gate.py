@@ -60,5 +60,25 @@ class GateTest(unittest.TestCase):
             p = run(f)
         self.assertEqual(p.returncode, 1)
 
+
+    def test_idor_requires_oracle_pass(self):
+        with tempfile.NamedTemporaryFile(delete=False) as ev:
+            f = good_finding(ev.name)
+            f["class"] = "idor"
+            p = run(f)
+            out = json.loads(p.stdout)
+            self.assertEqual(p.returncode, 1)
+            self.assertTrue(any("idor-diff" in k for k in out["kills"]))
+            f["oracle_verdicts"] = {"idor-diff": {"verdict": "PASS"}}
+            p = run(f)
+            self.assertEqual(p.returncode, 0, p.stdout)
+
+    def test_uncovered_class_needs_no_oracle(self):
+        with tempfile.NamedTemporaryFile(delete=False) as ev:
+            f = good_finding(ev.name)
+            f["class"] = "business-logic"
+            p = run(f)
+            self.assertEqual(p.returncode, 0, p.stdout)
+
 if __name__ == "__main__":
     unittest.main()

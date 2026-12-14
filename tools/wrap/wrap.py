@@ -826,6 +826,64 @@ def pacing_update(prog, tool, cap, state, tripped):
         pass  # pacing is advisory state; a write failure must never break the run
 
 
+# ---------------------------------------------------------------------------
+# Egress-proxy enforcement: when the engagement tree carries
+# memory/targets/<prog>/egress-proxy.json with {"port": N, "enabled": true},
+# every wrapped child is routed through the local enforcement proxy via
+# HTTP(S)_PROXY. This is the adoption wiring that makes network-layer scope
+# enforcement real, not advisory. Fail-closed: config present + enabled but
+# proxy unreachable = refusal, never silent direct egress.
+
+# Tools whose transport cannot honor an HTTP proxy (raw sockets, DNS
+# plumbing). They bypass proxy enforcement by nature — documented, never
+# silently assumed covered.
+PROXY_INCAPABLE = {"naabu-passive", "dnsx", "trufflehog", "gau", "waybackurls"}
+
+
+def proxy_config_path(prog):
+    return os.path.join(ROOT, "memory", "targets", prog, "egress-proxy.json")
+
+
+def proxy_config(prog):
+    if not prog:
+        return None
+    path = proxy_config_path(prog)
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path) as f:
+            cfg = json.load(f)
+    except Exception:
+        return None
+    if not cfg.get("enabled"):
+        return None
+    if not isinstance(cfg.get("port"), int):
+        return None
+    return cfg
+
+
+def proxy_alive(cfg):
+    import socket as _sock
+    try:
+        s = _sock.create_connection(("127.0.0.1", cfg["port"]), timeout=2)
+        s.close()
+        return True
+    except OSError:
+        return False
+
+
+def apply_proxy(env, cfg):
+    url = "http://127.0.0.1:%d" % cfg["port"]
+    env["HTTP_PROXY"] = url
+    env["HTTPS_PROXY"] = url
+    env["http_proxy"] = url
+    env["https_proxy"] = url
+    # localhost (the proxy itself, broker endpoints) never loops back through
+    env["NO_PROXY"] = "127.0.0.1,localhost"
+    env["no_proxy"] = "127.0.0.1,localhost"
+    return env
+
+
 # Tools accepting arbitrary headers: inject a contact/identity UA so
 # program owners can reach us and our traffic is honestly labeled. Never
 # overrides a user-supplied User-Agent.
@@ -1054,10 +1112,22 @@ def main(argv):
             tmp.write(stdin_text.encode())
             tmp.seek(0)
             stdin = tmp
+        env = child_env()
+        pcfg = proxy_config(mprog)
+        if pcfg and tool not in PROXY_INCAPABLE:
+            if not proxy_alive(pcfg):
+                return die(3, "egress-proxy configured for program %r (port %d) "
+                              "but unreachable — enforcement is fail-closed; start "
+                              "tools/egress-proxy/proxy.py or disable the config"
+                           % (mprog, pcfg["port"]))
+            env = apply_proxy(env, pcfg)
+        elif pcfg and tool in PROXY_INCAPABLE:
+            warn("%s transport cannot honor an HTTP proxy — egress-proxy "
+                 "enforcement does not cover this tool (documented gap)" % tool)
         proc = subprocess.Popen(final, stdin=stdin, stdout=subprocess.PIPE,
                                 stderr=(subprocess.PIPE if scrub else None),
                                 universal_newlines=True, errors="replace",
-                                env=child_env())
+                                env=env)
         err_thread = None
         if scrub:
             err_thread = threading.Thread(target=pump_err,

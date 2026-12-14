@@ -261,6 +261,18 @@ Cross-target learning entries in `memory/lessons/patterns.md` use the pattern-ca
 - Provenance: <traces/engagements where confirmed>
 ```
 
+
+## Egress enforcement at bootstrap — required
+
+At engagement start (step 3 bootstrap), the orchestrator starts the egress proxy:
+
+```
+python3 tools/egress-proxy/proxy.py --manifest memory/targets/<prog>/roe-manifest.md \
+    --port <pick> --audit memory/targets/<prog>/egress.jsonl --write-config &
+```
+
+`--write-config` drops `egress-proxy.json` into the target tree; from that moment every wrapped tool invocation routes through the proxy automatically (wrap.py reads the config) and refuses to run if the proxy dies — enforcement is fail-closed. The proxy is the machine-observed audit trail of everything that left the machine. Tools whose transport cannot use HTTP proxies (raw-socket/DNS tools) are a documented uncovered set — wrap warns when they run. At engagement close: stop the proxy, remove or disable the config, archive `egress.jsonl` with the rest of the engagement tree.
+
 ## 9. Running it — inline vs fan-out
 
 - **Inline** (orchestrator plus one or two workers in a single conversation): small scopes, quick passes, memory-only work — distilling lessons, resuming a chain, triaging a lead.

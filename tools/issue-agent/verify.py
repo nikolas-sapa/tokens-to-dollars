@@ -22,6 +22,7 @@ CHECKS = [
     ["python3", "tools/scope-import/test_importer.py"],
     ["python3", "tools/egress-proxy/test_proxy.py"],
     ["python3", "tools/wrap/test_pacing.py"],
+    ["python3", "tools/wrap/test_proxy_integration.py"],
     ["node", "--check", "bin/tokens-to-dollars.js"],
 ]
 

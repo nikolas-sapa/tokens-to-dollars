@@ -507,3 +507,7 @@ different agent/context than the finder wherever possible — the finder's
 own frame is the bias being tested. Same-agent refutes are acceptable
 for fast triage but downgrade the confidence label one notch (high →
 medium) until an independent pass lands.
+
+## Oracle-verdict requirement for covered classes
+
+Finding classes with a deterministic oracle in `../../../tools/oracles` must carry the oracle's PASS verdict in the finding record (`oracle_verdicts`): idor/bola → `idor-diff`, xss/reflection → `reflection`, ssrf redirect chains → `redirect-canary`, blind sqli → `blind-sqli`, mcp-exposure → `mcp-exposure`. The verifier runs the oracle over the evidence bundle and attaches the JSON. The pre-report gate kills confirmed findings in covered classes without it — machine-checkable classes do not verify by vibes. Classes without an oracle remain judgment-verified under the ten gates.
