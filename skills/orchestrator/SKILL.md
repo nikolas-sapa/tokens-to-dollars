@@ -59,6 +59,11 @@ Resumed sessions act on superseded facts roughly one run in four; on credential-
 - Node types: `root_domain`, `subdomain`, `ip`, `service`, `app`, `endpoint`, `repo`, `contract`.
 - One node per line: `- [AS-<n>] <type>: <value> — <one-line observation> (first-seen <date>)`
 - Workers submit **raw observations**; the orchestrator dedupes (same normalized value = same node, new observation appended). Never let two workers create parallel truths.
+- **Count logical services, not evidence rows.** CDN/proxy fan-out, repeated ports, certificate reuse, and multiple scan rows collapse into one service node when they represent the same reachable application. Findings claim against the logical service, not thirteen copies of one proxy answer.
+- **Observation confidence is explicit.** Asset/service/vulnerability observations carry `confirmed|probable|possible`: direct response/control proof = confirmed, corroborating fingerprint plus behavior = probable, banner or signature match alone = possible. Severity never upgrades merely because a version banner sounds scary.
+- **Analysis is offline after collection.** Scoring, diffing, clustering, dedupe, and planner routing run against stored captures. They do not touch the network; only explicit scan/probe intents do.
+- **Blind spots are first-class output.** Every recon close records what was not checked (ports skipped, scan errors, auth missing, parser failures, rate ceilings). A quiet dashboard with undeclared blind spots is over-claimed coverage.
+- **Diffs drive re-hunt priority.** New host, new port, certificate change, technology change, or disappeared control since the prior engagement becomes a planner lead. Unchanged rows do not earn fresh budget merely because they still exist.
 
 **Exploration graph** (per engagement, `exploration-graph.md`; archived to `graph-archive/` at close):
 
