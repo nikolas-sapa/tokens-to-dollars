@@ -124,6 +124,34 @@ close-out the orchestrator aggregates exhausted-row technique lists into
 per-surface-class priors ("what worked / what failed here") that feed the
 learning loop for the next engagement. Keep them factual.
 
+### Cold-cycle closeout handoff
+
+(Migrated from mdpsec phase-03-closeout's RECON-NOTES discipline, per
+`docs/migration-mdpsec-bbh-prompts.md`.) At engagement close-out, the aggregated
+handoff targets exactly what a fresh agent **cannot know** — write these five
+sections explicitly, not as implied knowledge:
+
+1. **Untested high-value shapes, with why missed** — cross-reference untouched
+   surfaces against the priority tier of their asset (`orchestrator/references/
+   functional-siblings.md`): a tier-1 host with untested shapes is the single most
+   useful thing a closeout can hand forward.
+2. **Blocked-with-conditions** — surfaces a stop condition or missing capability
+   halted ("retry when a verification-capable account exists"). In the ledger these
+   are `not-covered` rows whose note names the missing capability and the reopen
+   condition — per `safety-gates`, never recorded as a negative result.
+3. **Dead ends** — surfaces and hypotheses that look interesting and are not.
+   "A dead end belongs here as much as a lead": without it, the next cycle retests
+   them. The ruled-out count is a deliverable, not a failure count.
+4. **Partials cheap to finish** — findings one bounded step from `confirmed`, with
+   the exact step named.
+5. **Un-attempted chains** — pairs the chain review would have paired next.
+
+The closeout **validates, it does not triage**: it checks parseability, coverage
+math, and handoff completeness — never re-judges findings' merit. A third weak
+triage at closeout is how a corpus ends up with hundreds of reports nothing
+downstream accepts; severity and merit belong to the verification and reporter
+gates only.
+
 ## Ledger vs exploration graph
 
 - **Ledger** = coverage map. Shallow, per-program, resettable per

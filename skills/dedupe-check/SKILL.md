@@ -113,6 +113,33 @@ Signal-positive and a 90-day H1 pause.
 - **known-accepted-risk**: the program or platform explicitly lists the class
   as out of scope or always-rejected. Do not report. Ever.
 
+## Material contribution — a duplicate is a second decision, not a dead end
+
+(Migrated from mdpsec phase-10-self-duplicate-check, per
+`docs/migration-mdpsec-bbh-prompts.md`.) A `duplicate` verdict triggers a second,
+independent question: **does the killed finding hold proven facts the surviving
+canonical lacks?** Duplicate standard is remediation-equivalence — same root cause
+**and** the same fix covers both. Same CWE, title, severity, or impact language alone
+is never sufficient; uncertainty is `partial-overlap`, never a clean `novel`.
+
+- **Fold, don't discard — but only into reports we own.** Concrete proven
+  improvements to a *surviving canonical from this engagement or our own prior
+  submissions* — higher proven severity, broader affected scope, a delivery path,
+  exploitability or reproducibility gains, an important limitation — are listed as
+  exact `unique_material_facts` and routed back to that canonical's draft (a bounded
+  reporter revision, never auto-submitted). A duplicate verdict against an
+  **external** disclosed report has no canonical we can edit: record the
+  `unique_material_facts` in the exploration graph instead — they are seed material
+  for a distinct-variant hunt, not a revision request.
+- **Not material:** wording, repetition, redundant screenshots, another endpoint of
+  identical scope. Never mark a fact material merely to preserve the killed report.
+- **Separate boundary:** if the difference is actually a distinct root cause or
+  trust boundary, the verdict was wrong — it is `partial-overlap`, not `duplicate`.
+
+Output: the dedupe YAML gains a `material_contribution:` block (`none` or the listed
+facts + `routed_to:` the canonical finding record, or `exploration-graph` when the
+duplicate is external).
+
 ## Output
 
 Append to the finding record in the exploration graph:

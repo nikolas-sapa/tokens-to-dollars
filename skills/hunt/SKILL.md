@@ -20,7 +20,7 @@ Stages 0–10, one line each; gates and limits come from `../safety-gates`, the 
 
 - **Stage 0 — Authorization intake.** Record the scope manifest (`../scope-parser`): exact hosts, methods, techniques, identities, budgets, contacts. No manifest, no traffic.
 - **Stage 1 — Passive reconnaissance.** Inventory externally visible functionality at G1; classify each resource as authorized / discovered-but-out-of-scope / unknown-ownership. Discovery never grants permission.
-- **Stage 2 — Test identity preparation.** Where G2 is approved: create accounts A and B, two owned tenants where supported, uniquely marked synthetic objects, disposable credentials.
+- **Stage 2 — Test identity preparation.** Where G2 is approved: create accounts A and B, two owned tenants where supported, uniquely marked synthetic objects, disposable credentials. The full method — registration ladder, account recipe, the two-account resource graph, challenge forensics, MFA persistence, bounded object proof — is in `references/access-operations.md`; the ACCESS MODE (RICH/PARTIAL/UNAUTH) is derived mechanically from its named disk inputs afterward and recorded in the target profile.
 - **Stage 3 — Baseline observation.** Compare each endpoint across logged-out / A / B / low-privilege / high-privilege / revoked-session; record expected versus observed.
 - **Stage 4 — Threat modeling.** Name the assets, trust boundaries, ownership, tenant separation, and the security invariants a bug would violate (`references/verification.md`).
 - **Stage 5 — Hypothesis generation.** Map applicable catalogue checks and custom hypotheses to each surface; assign gate, request estimate, and evidence bar per test.

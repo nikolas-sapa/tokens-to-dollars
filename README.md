@@ -40,10 +40,10 @@ tools. Bring your own harness and model.
 | Skill | Job |
 |---|---|
 | `orchestrator` | ARTEX-style planner/worker loop on a persistent dual graph: asset graph (what exists) + exploration graph (what we tried/learned), worker trace sharing, cross-engagement learning ledger |
-| `hunt` | 11 proven playbooks (GraphQL takeover, race conditions, SAML/OAuth confusion, HTML-to-PDF SSRF, AI-agent tool abuse, DeFi scoping...) with methods, gates, evidence rules |
+| `hunt` | 11 proven playbooks (GraphQL takeover, race conditions, SAML/OAuth confusion, HTML-to-PDF SSRF, AI-agent tool abuse, DeFi scoping...) with methods, gates, evidence rules; plus bounded test-identity acquisition (registration ladder, two-account standard) |
 | `scope-parser` | Program policy page → machine-enforced rules-of-engagement manifest. Nothing in scope = denied by default |
 | `dedupe-check` | Is this bug already disclosed? Checks hacktivity, public corpora, CVE/GHSA, changelogs before you waste a submission |
-| `reporter` | Platform-calibrated report drafts + the always-rejected list (self-XSS, missing SPF, best-practice findings) |
+| `reporter` | Platform-calibrated report drafts + the always-rejected list (self-XSS, missing SPF, best-practice findings) + submission floors that kill real findings platform triage wouldn't pay for |
 | `evidence` | "If it isn't recorded, it didn't happen" — req/resp capture, redaction, PoC norms |
 | `safety-gates` | G0–G3 authorization gates, rate limits, stop conditions. A program's policy can only tighten these |
 | `coverage-ledger` | Fleet anti-collision: parallel workers claim surfaces, don't duplicate |

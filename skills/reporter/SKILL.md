@@ -236,6 +236,15 @@ additions in the reference.
 The following are N/A or Informational on every major platform unless the
 exception applies. Checking this list before writing saves a rejection.
 
+**Submission floors — the level above this list.** Some findings pass taxonomy and
+escape the always-rejected list yet still do not survive platform triage: pure-DoS
+at any severity, SSRF below High (a calibratable default, not a law — see the
+reference), session swap presented as ATO, low-sensitivity
+read-only disclosures, live-but-low-authority credentials, self-only state without
+a downstream trust consumer. Apply `references/submission-floors.md` — the So-What
+test, the seven floors, NEEDS-EVIDENCE semantics, and the desk-check rule — after
+the quality gate and before the triager simulation.
+
 | Finding class | Why rejected | Exception cases |
 |---|---|---|
 | Self-XSS | Victim must attack themselves | Chained into stored/reflected delivery, or login CSRF pairing |
@@ -295,7 +304,12 @@ delete the finding. It stays in notes as evidence for later chains.
    if you did it and captured the proof. "An attacker could" is not proof.
 2. **Can the platform itself be harmed or misused?** Reading data never
    meant public, reaching internal systems/files, executing actions that
-   should need permission, or making it crash or stop serving.
+   should need permission, or making it crash or stop serving. Exception:
+   pure denial of service — a finding whose *highest* proven impact is
+   availability loss alone — is killed by Floor 1
+   (`references/submission-floors.md`) regardless of this question's
+   answer; an availability angle only rides along inside a finding that
+   passes its own floor.
 3. **If it is a leaked credential: was it meant to ship to every visitor?**
    A credential is reportable only when it unlocks data or actions a
    normal visitor cannot reach — show what it unlocked, not just that it

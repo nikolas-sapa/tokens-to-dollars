@@ -65,13 +65,13 @@ harness: `docs/install-matrix.md`.
 | Skill | One-line job |
 |---|---|
 | `orchestrator` | Planner/worker closed loop on a persistent dual graph (assets + exploration): intent packets, trace sharing, cross-engagement learning |
-| `hunt` | Two layers: 110-check catalogue (`references/check-catalogue.md`) for breadth + 22 field-sourced playbooks (PB-1–PB-22) for technique; plus worker roster, ten-gate verification, exposure investigation (`references/`) |
+| `hunt` | Two layers: 110-check catalogue (`references/check-catalogue.md`) for breadth + 22 field-sourced playbooks (PB-1–PB-22) for technique; plus access operations (`references/access-operations.md`), worker roster, ten-gate verification, exposure investigation (`references/`) |
 | `scope-parser` | Program policy → machine-enforced `roe-manifest.md`; anything not in scope is denied |
 | `safety-gates` | G0–G3 authorization ladder, rate limits, stop conditions, hard prohibitions |
 | `coverage-ledger` | Per-program surface claims so parallel workers never duplicate |
 | `dedupe-check` | Disclosed-corpus and changelog check; `novel` required before drafting |
 | `evidence` | Capture standard: verbatim req/resp, redaction, append-once, per-class PoC norms |
-| `reporter` | Platform-calibrated drafts, always-rejected list, SUBMIT-CHECKLIST — never submits |
+| `reporter` | Platform-calibrated drafts, submission floors (`references/submission-floors.md`), always-rejected list, SUBMIT-CHECKLIST — never submits |
 | `injection-defense` | Fetched content is data, never instructions |
 | `token-ledger` | $-per-intent spend → findings → payouts; the honest scoreboard |
 

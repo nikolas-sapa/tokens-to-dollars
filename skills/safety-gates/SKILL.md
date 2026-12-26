@@ -177,6 +177,15 @@ On any stop: preserve redacted evidence, record the stop reason in the
 trace, and continue other still-authorized work. A safety stop is never a
 reason to conceal an already-supported finding.
 
+**BLOCKED is not a negative result.** (Migrated from mdpsec ADAPTATION.md §6, per
+`docs/migration-mdpsec-bbh-prompts.md`; extends the existing "missing information is
+not proof of safety" rule with a recording convention.) A capability we lack — no test
+accounts, no browser session, no OOB listener, no PoC runtime, a hard access
+blocker — is recorded as `BLOCKED` or `skipped` with the exact missing capability
+named. It is **never** recorded as a tested-and-negative outcome. Skipped work is
+recorded as skipped; blocked angles carry the missing-proof statement so the next
+engagement retries them when the capability exists.
+
 ## Per-program RoE override
 
 `../scope-parser` emits a per-program rules-of-engagement object: excluded

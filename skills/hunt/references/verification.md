@@ -95,6 +95,28 @@ Does the affected functionality actually exist in the deployed application?
 
 Documentation references alone are insufficient.
 
+**Prerequisite ledger (mandatory for any chain or preconditioned finding).** One row
+per required value, state, role, or action: attacker starting capability, exact
+acquisition step, evidence file, and a verdict `REACHABLE | NOT REACHABLE | BLOCKED`
+(migrated from mdpsec phase-07/08, per `docs/migration-mdpsec-bbh-prompts.md`).
+Rules:
+
+- A prerequisite is an **escalation objective, not an immediate reason to reject** —
+  a missing victim identifier triggers the missing-primitive hunt (below), not a kill.
+- PROVEN requires every row REACHABLE with live acquisition evidence. Reproduction
+  steps must include the acquisition — never begin with an unexplained pasted UUID.
+- **Missing-primitive hunt lists** — for a missing victim identifier, the
+  attacker-reachable source list: lists, search, members, autocomplete, sharing,
+  mentions, public profiles, sitemaps, JS bundles, GraphQL introspection, error
+  messages, redirects, referers, OAuth callbacks, webhooks, predictable IDs (where
+  IDs are predictable/low-entropy, enumeration **is** delivery). For missing XSS
+  delivery, every sink-input set: GET reflection, profile fields, filenames,
+  CSV/JSON import, webhook bodies, email-rendered fields, 404 handlers,
+  admin-rendered views.
+- Speculative acquisition is rejected on sight: "attacker already stole the cookie",
+  "an XSS could steal it", copying the identifier from our own victim test account
+  (see Gate 7), assuming device compromise or provider-log access.
+
 ## Gate 3 — Security invariant
 
 What specific security expectation should hold?
@@ -135,6 +157,23 @@ Does the researcher control the affected identity, session, token, and data?
 
 If real personal information or someone else's credentials appear, stop and escalate privately.
 
+**Two-precondition standard for cross-tenant findings** (migrated from mdpsec
+phase-06/07/09, per `docs/migration-mdpsec-bbh-prompts.md`): owning the
+attacker *and* victim accounts is a **test harness, not attacker capability**.
+Every IDOR/cross-tenant claim has two independent preconditions, and both need
+evidence:
+
+1. **Authorization is broken** — account A reaches B's object *given its identifier*.
+2. **The identifier is attacker-obtainable** — an attacker who controls only A can
+   obtain it (Gate 2's missing-primitive sources).
+
+Reading the victim's object ID out of account B because we own account B is **zero
+evidence for precondition 2** — it proves the harness works, not that an attack
+works. A finding with evidence only for (1) is not `confirmed` — it carries
+`open_proof_gap` with the missing acquisition path named as the reopen trigger
+(`closure-discipline.md`), because the gap is researcher-recoverable by
+construction: Gate 2's hunt lists exist to close it.
+
 ## Gate 8 — Demonstrated impact
 
 Did an unauthorized action genuinely succeed?
@@ -157,6 +196,22 @@ Consider:
 - Delayed permission propagation
 - Vendor backports
 - Test-environment differences
+
+**Adversarial disproof before `confirmed` on High/Critical candidates**
+(migrated from mdpsec phase-05b, per `docs/migration-mdpsec-bbh-prompts.md`): before
+a High or Critical candidate settles, an agent whose explicit task is **to break the claim**
+must fail — attacking reachability, every prerequisite row (Gate 2), attacker
+delivery (harness-only vs production), and claimed impact. This is Gate 9 run
+offensively: the default verifier asks "could this be benign?"; the disproof pass
+asks "is this even reachable as claimed?" A candidate that survives both is
+`confirmed`; one that loses a rung is downgraded or refuted with the exact rung
+named. **The trigger is the *calibrated* severity — the verifier's own Gate-9
+assessment — never the finder's label** (the reporter's severity-inflation discount
+exists because finder labels run hot; a genuinely-Critical candidate mislabeled
+Medium still gets the disproof pass if calibration says High+). For Medium-and-below
+candidates the disproof pass is folded into the verifier's normal Gate 9 run at
+proportionate cost. The disproof pass is a separate intent from the finder's — the
+finder never certifies its own critical.
 
 ## Gate 10 — Reporting validity
 
